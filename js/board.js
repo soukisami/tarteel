@@ -465,7 +465,7 @@
     redo: '<path d="M15 7l-5-4M15 7l-5 4M15 7H9a6 6 0 000 12h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     del: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     clear: '<path d="M4 20h16M6 16l9-11 4 3-9 11H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
-    fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/>',
+    fit: '<circle cx="11" cy="11" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5M3 7V3h4M3 15v4h4M19 7V3h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     snaps: '<path d="M12 7v5l3 2M4.5 8A8.5 8.5 0 1 1 3.5 12M3 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -516,7 +516,7 @@
                 <button id="bdDel" title="حذف المحدَّد (Delete)" disabled>${ico(I.del)}</button>
                 <button id="bdClear" title="مسح السبورة كلها">${ico(I.clear)}</button>
               </div>
-              ${pick('zoom', 'التكبير', '<span class="bd-zoom" data-zoomlabel></span>', `<button data-zoom="-1" title="تصغير">−</button><span class="bd-zoom" data-zoomlabel></span><button data-zoom="1" title="تكبير">+</button><button id="bdFit" title="إظهار الكل">${ico(I.fit)}</button>`)}
+              ${pick('zoom', 'التكبير', '<span class="bd-zoom" data-zoomlabel></span>', `<button data-zoom="-1" title="تصغير">−</button><span class="bd-zoom" data-zoomlabel></span><button data-zoom="1" title="تكبير">+</button><button id="bdFit" title="إظهار كل ما على السبورة">${ico(I.fit)}</button>`)}
               <div class="bd-group bd-end"><button id="bdFull" title="ملء الشاشة">${ico(I.full)}</button></div>
             </div>
             <div class="bd-wrap" id="bdWrap">
@@ -628,7 +628,9 @@
    * يدويًا: «احفظ نسخة» (Ctrl+S) وتصل النسخة إلى الطرف الآخر أيضًا.
    * تلقائيًا: نسخة واحدة لكل سورة في كل يوم تتغيّر فيه السبورة («لقاء <التاريخ>»)، تُحدَّث عند المغادرة. */
   const dayKey = (d = new Date()) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  const fmtDate = (ms, time) => new Date(ms).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', ...(time ? { hour: 'numeric', minute: '2-digit' } : {}) });
+  const fmtDate = (ms, time) => new Date(ms).toLocaleDateString('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', ...(time ? { hour: 'numeric', minute: '2-digit' } : {}) });
+  const nItems = k => k === 1 ? 'عنصر واحد' : k === 2 ? 'عنصران' : k <= 10 ? `${AR(k)} عناصر` : `${AR(k)} عنصرًا`;
+  const nCopies = k => k === 1 ? 'نسخة واحدة' : k === 2 ? 'نسختان' : k <= 10 ? `${AR(k)} نسخ` : `${AR(k)} نسخة`;
   const snapOf = (n, extra) => ({ n, at: Date.now(), by: (T.state.settings.name || '').trim(), items: [...B.items.values()].filter(it => !it.del).map(clone), ...extra });
   async function autoSnap() {
     if (!B.dirty || B.n == null) return;
@@ -652,7 +654,7 @@
   async function snapsDialog(s) {
     await autoSnap();
     const all = ((await dbAll('snaps').catch(() => [])) || []).filter(x => x.n === s.n).sort((a, b) => b.at - a.at);
-    const row = x => `<li><div><b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${AR(x.items.length)} عنصرًا${x.by ? ' · ' + esc(x.by) : ''}</small></div>
+    const row = x => `<li><div><b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(x.items.length)}${x.by ? ' · ' + esc(x.by) : ''}</small></div>
       <button type="button" class="btn small primary" data-view="${x.id}">راجِع</button><button type="button" class="btn small" data-rm="${x.id}" title="حذف النسخة">حذف</button></li>`;
     await T.dialogBox({
       title: 'نسخ سبورة سورة ' + esc(s.name), wide: true, ok: null, cancel: 'إغلاق',
@@ -691,6 +693,7 @@
   function exitView() {
     if (!B.view) return;
     B.view = null; $('.bd-page').classList.remove('viewing'); $('#bdViewbar').hidden = true;
+    if (location.hash.includes('?snap=')) history.replaceState(null, '', '#/board/' + B.n);
     drawAll(); if (B.liveCam) { B.cam = B.liveCam; setCam(); }
   }
   async function renameVoice(it) {
@@ -720,7 +723,7 @@
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; if (B.svg) B.svg.classList.remove('panning'); } });
 
-  async function open(n, app) {
+  async function open(n, app, q = {}) {
     const s = T.bySurah(n); if (!s) { location.hash = '#/'; return; }
     B.n = s.n; B.active = true; B.items = new Map(); B.els = new Map(); B.undo = []; B.redo = []; B.sel = null;
     B.view = null; B.dirty = false;
@@ -736,7 +739,49 @@
     if (queued && queued.n === s.n) { addAyah(s.n, queued.ai); queued = null; }
     connect(s.n);
     askNameOnce();
+    if (q.snap) { const snap = await dbGet('snaps', q.snap).catch(() => null); if (snap && B.n === s.n) viewSnap(snap); else if (!snap) toast('لم نجد هذه النسخة'); }
   }
+
+  /* ── صفحة «السبورات»: كل السبورات ونسخها المحفوظة ── */
+  async function renderBoards(app) {
+    app.innerHTML = '<div class="boards-page"><p class="muted">جارٍ التحميل…</p></div>';
+    const [snaps, lives] = await Promise.all([
+      dbAll('snaps').catch(() => []),
+      Promise.all(SURAHS_LIST().map(x => dbGet('boards', x.n).then(v => [x.n, (v || []).filter(it => !it.del).length]).catch(() => [x.n, 0]))),
+    ]);
+    if (!location.hash.startsWith('#/boards')) return;
+    const liveCount = Object.fromEntries(lives);
+    const by = {}; (snaps || []).forEach(x => (by[x.n] ||= []).push(x));
+    const used = SURAHS_LIST().filter(x => liveCount[x.n] || by[x.n]);
+    const total = (snaps || []).length;
+    const row = x => `<li><a class="snap-main" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}" title="افتح النسخة للمراجعة">
+        <b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(x.items.length)}${x.by ? ' · ' + esc(x.by) : ''}</small></a>
+        <a class="btn small primary" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}">راجِع</a>
+        <button class="btn small" data-rm="${esc(x.id)}" title="حذف النسخة">حذف</button></li>`;
+    app.innerHTML = `
+      <div class="boards-page">
+        <div class="boards-head">
+          <h1>السبورات</h1>
+          <p class="muted">سبورة لكل سورة، ونسخة محفوظة لكل لقاء — للمراجعة متى شئت.${total ? ` لديك ${nCopies(total)}.` : ''}</p>
+        </div>
+        ${used.length ? used.map(x => {
+          const list = (by[x.n] || []).sort((a, b) => b.at - a.at);
+          return `<section class="card boards-card">
+            <div class="boards-card-head">
+              <h2>سورة ${esc(x.name)}</h2>
+              <span class="muted">${liveCount[x.n] ? `على السبورة الآن ${nItems(liveCount[x.n])}` : 'السبورة فارغة الآن'}</span>
+              <a class="btn small primary" href="#/board/${x.n}">افتح السبورة</a>
+            </div>
+            ${list.length ? `<ul class="snaps">${list.map(row).join('')}</ul>` : '<p class="muted">لا نسخ محفوظة لهذه السورة بعد.</p>'}
+          </section>`;
+        }).join('') : `<div class="card boards-empty"><h2>لا سبورات بعد</h2><p class="muted">افتح أي سورة ثم اضغط «السبورة» لتبدأ. تُحفظ تلقائيًا نسخة لكل يوم تستعملها فيه.</p><a class="btn primary" href="#/surah/${SURAHS_LIST()[0].n}">ابدأ بسورة ${esc(SURAHS_LIST()[0].name)}</a></div>`}
+      </div>`;
+    $$('[data-rm]', app).forEach(b => b.onclick = async () => {
+      if (!await T.dialogBox({ title: 'حذف النسخة؟', body: '<p>لن تستطيع مراجعتها بعد الحذف.</p>', ok: 'احذف', danger: true })) return;
+      await dbDel('snaps', b.dataset.rm); renderBoards(app); toast('حُذفت النسخة');
+    });
+  }
+  const SURAHS_LIST = () => window.SURAHS || [];
   function leave() {
     if (!B.active) return;
     B.active = false; if (B.textBox) commitText();
@@ -749,5 +794,5 @@
   }
   // إغلاق التبويب أو إخفاؤه: نحفظ السبورة ونسخة اليوم
   addEventListener('visibilitychange', () => { if (document.hidden && B.active) { dbPut('boards', B.n, [...B.items.values()]).catch(() => {}); autoSnap(); } });
-  window.BOARD = { open, leave, queueAyah: (n, ai) => { queued = { n: +n, ai }; } };
+  window.BOARD = { open, leave, renderBoards, queueAyah: (n, ai) => { queued = { n: +n, ai }; } };
 })();

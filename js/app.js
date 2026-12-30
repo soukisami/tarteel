@@ -1078,7 +1078,7 @@
     const [path, qs] = h.split('?');
     const q = Object.fromEntries(new URLSearchParams(qs || ''));
     const parts = path.split('/').filter(Boolean);
-    const nav = parts[0] === 'rules' || parts[0] === 'rule' ? 'rules' : parts[0] === 'notes' ? 'notes' : 'home';
+    const nav = parts[0] === 'rules' || parts[0] === 'rule' ? 'rules' : parts[0] === 'notes' ? 'notes' : parts[0] === 'boards' || parts[0] === 'board' ? 'boards' : 'home';
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
     document.body.classList.toggle('wide', parts[0] === 'board');
     if (parts[0] === 'surah') renderSurah(parts[1], q);
@@ -1087,7 +1087,8 @@
     else if (parts[0] === 'notes') renderNotes();
     else if (parts[0] === 'mark') renderMark(parts[1]);
     else if (parts[0] === 'join') joinBoard(parts[1], parts[2]);
-    else if (parts[0] === 'board' && window.BOARD) window.BOARD.open(parts[1], app);
+    else if (parts[0] === 'board' && window.BOARD) window.BOARD.open(parts[1], app, q);
+    else if (parts[0] === 'boards' && window.BOARD) window.BOARD.renderBoards(app);
     else renderHome();
   }
   // ما تحتاجه السبورة (js/board.js) من التطبيق

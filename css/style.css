@@ -645,3 +645,18 @@ body.wide .brand small { display: none; }
   .top-slot .bd-net .long { display: none; }
   .top-slot .bd-net .short { display: inline; }
 }
+
+/* صفحة السبورات */
+.boards-page { display: grid; gap: 16px; max-width: 900px; margin: 0 auto; }
+.boards-head h1 { margin: 0; font-family: 'AmiriTitle', serif; font-size: 34px; color: var(--primary); }
+.boards-head p { margin: 4px 0 0; }
+.boards-card { padding: 16px 18px; display: grid; gap: 12px; }
+.boards-card-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.boards-card-head h2 { margin: 0; font-family: 'AmiriTitle', serif; font-size: 24px; }
+.boards-card-head .btn { margin-inline-start: auto; }
+.boards-card-head .muted { font-size: 13px; }
+.boards-card .snaps { max-height: none; }
+.snap-main { flex: 1; min-width: 0; display: grid; color: inherit; }
+.snap-main:hover b { color: var(--primary); }
+.boards-empty { padding: 28px; text-align: center; display: grid; gap: 10px; justify-items: center; }
+.boards-empty h2 { margin: 0; }

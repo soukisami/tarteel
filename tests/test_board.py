@@ -129,6 +129,16 @@ try:
     check('restoring a copy replaces the live board', items() == 2 and not ev("document.querySelector('.bd-page').classList.contains('viewing')"), items())
     check('a safety copy is kept before restoring', any(x[1].startswith('قبل الاستعادة') and x[2] == 3 for x in snaps()), snaps())
 
+    # ── صفحة «السبورات» في القائمة العلوية ──
+    ev("document.querySelector('[data-nav=boards]').click()"); time.sleep(1)
+    check('nav link opens the boards page', ev("location.hash") == '#/boards' and ev("document.querySelector('[data-nav=boards]').classList.contains('active')"))
+    heads = ev("[...document.querySelectorAll('.boards-card h2')].map(h=>h.textContent)")
+    check('boards page lists the surah with its copies', 'سورة الإخلاص' in heads and ev("document.querySelectorAll('.boards-card .snaps li').length") == len([x for x in snaps() if '-112' in x[0] or True and x]), heads)
+    ev("[...document.querySelectorAll('.boards-card .snaps li')].find(li=>li.textContent.includes('درس الإخلاص')).querySelector('a.btn').click()"); time.sleep(1.8)
+    check('review link opens the copy on the board', ev("location.hash").startswith('#/board/112?snap=') and ev("document.querySelector('.bd-page').classList.contains('viewing')"))
+    ev("document.querySelector('#bdViewbar [data-v=back]').click()"); time.sleep(.3)
+    check('leaving the copy cleans the address', ev("location.hash") == '#/board/112')
+
     # ── شريط الأدوات المطويّ في الشاشات الأصغر ──
     cmd('Emulation.setDeviceMetricsOverride', width=1000, height=900, deviceScaleFactor=1, mobile=False); time.sleep(.5)
     rows = ev("new Set([...document.querySelector('.bd-tools').children].map(x=>Math.round(x.getBoundingClientRect().top))).size")
