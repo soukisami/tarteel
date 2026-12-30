@@ -660,3 +660,58 @@ body.wide .brand small { display: none; }
 .snap-main:hover b { color: var(--primary); }
 .boards-empty { padding: 28px; text-align: center; display: grid; gap: 10px; justify-items: center; }
 .boards-empty h2 { margin: 0; }
+
+/* حلقتي (الحساب) */
+.mainnav a { position: relative; }
+.nav-badge { position: absolute; top: -4px; inset-inline-end: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; display: grid; place-items: center; }
+.circle-auth { max-width: 460px; margin: 20px auto; padding: 26px; display: grid; gap: 12px; }
+.circle-auth h1, .circle-page h1 { margin: 0; font-family: 'AmiriTitle', serif; color: var(--primary); }
+.circle-auth p { margin: 0; line-height: 1.8; }
+.auth-tabs { justify-self: start; }
+.auth-form { display: grid; gap: 12px; }
+.auth-form .btn { justify-self: start; }
+.auth-msg { margin: 0; color: var(--danger); font-weight: 700; font-size: 14px; }
+.auth-msg.ok { color: var(--primary); }
+.role-pick { display: flex; gap: 8px; }
+.role-pick label { cursor: pointer; }
+.role-pick input { position: absolute; opacity: 0; }
+.role-pick span { display: inline-block; padding: 6px 18px; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 700; }
+.role-pick input:checked + span { background: var(--primary); color: var(--paper); border-color: var(--primary); }
+.role-pick input:focus-visible + span { outline: 2px solid var(--gold); }
+.circle-page { max-width: 900px; margin: 0 auto; display: grid; gap: 14px; }
+.circle-page .card { padding: 16px 20px; }
+.circle-page h2 { margin: 0 0 10px; font-size: 18px; }
+.circle-page h2 small { color: var(--ink3); font-weight: 600; }
+.circle-me { display: flex; align-items: center; gap: 14px; }
+.circle-me h1 { font-size: 28px; }
+.circle-me-actions { margin-inline-start: auto; display: flex; gap: 6px; }
+.avatar { width: 52px; height: 52px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--paper); font-family: 'AmiriTitle', serif; font-size: 26px; }
+.avatar.sm { width: 34px; height: 34px; font-size: 17px; }
+.req-row, .person { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.req-row .btn:first-of-type { margin-inline-start: auto; }
+.person .btn { margin-inline-start: auto; }
+.btn.ghost { border-color: transparent; color: var(--ink3); }
+.muted.small, .small { font-size: 13px; }
+.link-btn { border: 0; background: none; color: var(--danger); font: inherit; cursor: pointer; text-decoration: underline; }
+.link-box { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: var(--gold-soft); }
+.link-box p { margin: 2px 0 0; }
+.link-box .btn { margin-inline-start: auto; flex: none; }
+.task-form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; }
+.task-form .wide { grid-column: span 2; }
+.task-form select, .task-form input[type=date] { font: inherit; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); }
+.task-form .btn { justify-self: start; }
+.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.task { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--gold); border-radius: 14px; background: var(--bg); }
+.task.st-ready { border-inline-start-color: #2563eb; }
+.task.st-approved { border-inline-start-color: #059669; opacity: .85; }
+.task.st-redo { border-inline-start-color: var(--danger); }
+.task-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.task-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.task .kind { font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--bg2); color: var(--ink2); }
+.task .status { font-size: 12px; font-weight: 800; margin-inline-start: auto; color: var(--gold); }
+.task.st-ready .status { color: #2563eb; } .task.st-approved .status { color: #059669; } .task.st-redo .status { color: var(--danger); }
+.task-note, .task-fb { margin: 2px 0 0; font-size: 14px; line-height: 1.7; }
+.task-fb { background: var(--paper); border-radius: 10px; padding: 4px 10px; }
+.late { color: var(--danger); font-weight: 700; }
+.task-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 700px) { .task-form { grid-template-columns: 1fr 1fr; } .task { flex-direction: column; } .circle-me { flex-wrap: wrap; } }
