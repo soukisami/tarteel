@@ -77,9 +77,11 @@ try:
     ev("document.querySelector('#bdInvite').click()"); time.sleep(.3)
     inv = ev("navigator.clipboard.readText()")
     code = ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode")
-    check('invite link carries the circle code', inv == f'https://soukisami.github.io/tarteel/#/join/{code}', inv)
+    check('invite link carries the circle code', inv == f'https://soukisami.github.io/tarteel/#/join/{code}/113', inv)
     other = 'ab' * 12
-    ev("window.confirm=()=>true"); ev(f"location.hash='#/join/{other}'"); time.sleep(.6)
+    ev(f"location.hash='#/join/{other}'"); time.sleep(.6)
+    check('joining another circle warns first', 'حلقة أخرى' in (ev("document.querySelector('dialog.dlg[open]')?.textContent") or ''))
+    ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(.6)
     check('join link switches to the teacher code', ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode") == other and ev("location.hash") == '#/')
     ev("location.hash='#/board/112'"); time.sleep(1)
     ev("document.querySelector('#bdExc').click()"); time.sleep(.3)

@@ -323,7 +323,7 @@
     mr.onstop = async () => {
       stream.getTracks().forEach(t => t.stop()); clearInterval(REC.timer);
       const dur = Date.now() - REC.t0, type = mr.mimeType || 'audio/webm';
-      REC.mr = null; btn.classList.remove('rec'); btn.querySelector('span').textContent = 'سجّل شرحًا';
+      REC.mr = null; btn.classList.remove('rec'); send({ type: 'rec', on: false }); btn.querySelector('span').textContent = 'سجّل شرحًا';
       if (dur < 400) return;
       const buf = await new Blob(REC.chunks, { type }).arrayBuffer();
       const aid = uid(); await dbPut('audio', aid, { mime: type, buf });
@@ -332,7 +332,7 @@
       apply({ id: uid(), z: Date.now(), t: 'voice', aid, dur, label: 'شرح صوتي ' + AR(k), who: name, w: 230, h: 56, x, y });
       sendAudio(aid);
     };
-    mr.start(); btn.classList.add('rec');
+    mr.start(); btn.classList.add('rec'); send({ type: 'rec', on: true });
     REC.timer = setInterval(() => { btn.querySelector('span').textContent = 'إيقاف ' + fmtDur(Date.now() - REC.t0); }, 250);
     btn.querySelector('span').textContent = 'إيقاف ' + fmtDur(0);
   }
@@ -340,7 +340,10 @@
   /* ── الاتصال المباشر (PeerJS) ── */
   const NET = { peer: null, conns: new Set(), host: false, room: '', retry: 0, alive: false, cursors: new Map() };
   const hex = b => b.toString(16).padStart(2, '0');
-  function status(kind, text) { const e = $('#bdNet'); if (e) { e.className = 'bd-net ' + kind; e.querySelector('span').textContent = text; } }
+  function status(kind, text) {
+    const e = $('#bdNet'); if (e) { e.className = 'bd-net ' + kind; e.querySelector('span').textContent = text; }
+    const inv = $('#bdInvite'); if (inv) inv.classList.toggle('primary', kind === 'wait' && NET.host && !NET.conns.size);
+  }
   function send(msg, except) { NET.conns.forEach(c => { if (c !== except && c.open) try { c.send(msg); } catch (e) { /* يتجاهل */ } }); }
   async function connect(n) {
     if (!window.Peer) { status('off', 'المشاركة غير متاحة — السبورة محفوظة على جهازك'); return; }
@@ -372,7 +375,7 @@
     p.on('error', err => { if (NET.peer !== p) return; if (err.type === 'peer-unavailable') { p.destroy(); later(n, 300); } else { status('off', 'تعذّر الاتصال'); later(n); } });
   }
   function later(n, ms) { const p = NET.peer; setTimeout(() => { if (NET.alive && B.n === n && NET.peer === p) { try { p && p.destroy(); } catch (e) { /* */ } tryHost(n); } }, ms ?? Math.min(15000, 1500 * ++NET.retry)); }
-  function waiting() { if (!NET.conns.size) status('wait', 'بانتظار الطرف الآخر — يجب أن يفتح هو أيضًا سبورة هذه السورة'); }
+  function waiting() { if (!NET.conns.size) status('wait', 'وحدك الآن — أرسل رابط الدعوة، أو انتظر أن يفتح الطرف الآخر سبورة هذه السورة'); }
   function wire(c, n) {
     c.on('open', () => {
       NET.conns.add(c);
@@ -380,8 +383,9 @@
     });
     c.on('data', m => onMsg(m, c));
     c.on('close', () => {
-      NET.conns.delete(c); dropCursor(c.peer);
+      NET.conns.delete(c); dropCursor(c.peer); remoteRec(c, false);
       if (!NET.alive || B.n !== n) return;
+      if (c.peerName) toast(`غادر ${c.peerName} السبورة`, 3000);
       if (NET.host) waiting();
       else { status('wait', 'انقطع الاتصال — نعيد المحاولة…'); const p = NET.peer; setTimeout(() => { if (NET.peer === p && NET.alive) { try { p.destroy(); } catch (e) { /* */ } tryHost(n); } }, 400 + Math.random() * 1200); }
     });
@@ -391,8 +395,10 @@
     if (!m || typeof m !== 'object') return;
     if (NET.host && m.type !== 'hello') send(m, c);      // المضيف يمرّر الرسائل لبقية المتصلين
     if (m.type === 'hello') {
+      const first = !c.peerName;
       c.peerName = m.name || 'الطرف الآخر';
       status('on', 'متصل مع ' + c.peerName);
+      if (first) toast(`${c.peerName} معك على السبورة الآن`, 3000);
       let changed = false;
       (m.items || []).forEach(it => { if (it && it.id && newer(it, B.items.get(it.id))) { B.items.set(it.id, it); changed = true; } });
       if (changed) { drawAll(); persist(); }
@@ -402,7 +408,15 @@
     } else if (m.type === 'cur') showCursor(c.peer, c.peerName, m.x, m.y);
     else if (m.type === 'getAudio') sendAudio(m.aid, c);
     else if (m.type === 'audio' && m.aid && m.buf) dbPut('audio', m.aid, { mime: m.mime, buf: m.buf }).catch(() => {});
+    else if (m.type === 'rec') remoteRec(c, !!m.on);
     else if (m.type === 'name') { c.peerName = m.name || 'الطرف الآخر'; status('on', 'متصل مع ' + c.peerName); }
+  }
+  // «فلان يسجّل شرحًا…» عند الطرف الآخر
+  function remoteRec(c, on) {
+    const e = $('#bdRemote'); if (!e) return;
+    c.recOn = on;
+    const who = [...NET.conns].filter(x => x.recOn).map(x => x.peerName || 'الطرف الآخر');
+    e.hidden = !who.length; e.textContent = who.length ? `🎙 ${who.join('، ')} يسجّل شرحًا صوتيًا…` : '';
   }
   async function sendAudio(aid, to) {
     const rec = await dbGet('audio', aid).catch(() => null); if (!rec) return;
@@ -446,7 +460,8 @@
           <button class="btn small" id="bdInvite" title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
           <button class="btn small" id="bdExc" title="فتح سبورة Excalidraw الخارجية لهذه السورة">Excalidraw ↗</button>
         </div>
-        <div class="bd-main">
+        <div class="bd-remote" id="bdRemote" hidden></div>
+        <div class="bd-main${st.bdSide === false ? ' noside' : ''}" id="bdMain">
           <aside class="bd-side card">
             <h3>آيات السورة</h3>
             <p class="muted">اضغط على آية لإضافتها إلى السبورة بألوان العرض الحالي.</p>
@@ -457,6 +472,7 @@
           </aside>
           <section class="bd-board">
             <div class="bd-tools">
+              <div class="bd-group"><button id="bdSide" title="إظهار/إخفاء قائمة الآيات">${ico('<path d="M4 5h16v14H4zM15 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}</button></div>
               <div class="bd-group">${TOOLS.map(([id, l, k, p]) => `<button data-tool="${id}" title="${l} (${k})" class="${B.tool === id ? 'on' : ''}">${ico(p)}</button>`).join('')}</div>
               <div class="bd-group">${COLORS.map(c => `<button data-color="${c}" class="sw ${B.color === c ? 'on' : ''}" style="--c:${c}" title="لون"></button>`).join('')}</div>
               <div class="bd-group">${WIDTHS.map(w => `<button data-width="${w}" class="${B.width === w ? 'on' : ''}" title="سُمك"><i style="width:${w + 3}px;height:${w + 3}px"></i></button>`).join('')}</div>
@@ -469,9 +485,22 @@
                 <button data-zoom="-1" title="تصغير">−</button><span id="bdZoom" class="bd-zoom"></span><button data-zoom="1" title="تكبير">+</button>
                 <button id="bdFit" title="إظهار الكل">${ico('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/>')}</button>
                 <button id="bdClear" title="مسح السبورة">مسح</button>
+                <button id="bdFull" title="ملء الشاشة">${ico('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')}</button>
+                <button id="bdHelp" title="نصائح سريعة">؟</button>
               </div>
             </div>
             <div class="bd-wrap" id="bdWrap">
+              <div class="bd-tips" id="bdTips" ${st.bdTipsSeen ? 'hidden' : ''}>
+                <button class="bd-x" id="bdTipsX" title="إغلاق">×</button>
+                <h4>نصائح سريعة</h4>
+                <ul>
+                  <li>اختر <b>القلم</b> وارسم؛ يراه الطرف الآخر وأنت ترسم، ويرى مؤشّرك واسمك.</li>
+                  <li>أضف <b>آية</b> من القائمة، واضغط ▶ على بطاقتها لسماع التلاوة.</li>
+                  <li><b>سجّل شرحًا</b> صوتيًا ليُسمع نطق الكلمة أو الحكم متى شاء.</li>
+                  <li>حرّك السبورة بـ <kbd>مسافة</kbd> + السحب، وكبّر بـ <kbd>Ctrl</kbd> + العجلة. تراجع بـ <kbd>Ctrl+Z</kbd>.</li>
+                  <li>انقر مرتين على نص أو تسجيل لتعديله.</li>
+                </ul>
+              </div>
               <svg class="bd-svg tool-${B.tool}" id="bdSvg">
                 <defs><pattern id="bdGrid" patternUnits="userSpaceOnUse" width="24" height="24"><circle cx="12" cy="12" r="1" /></pattern></defs>
                 <rect width="100%" height="100%" fill="url(#bdGrid)" class="bd-gridbg"/>
@@ -494,7 +523,7 @@
     B.svg.addEventListener('dblclick', e => {
       const [wx, wy] = toWorld(e.clientX, e.clientY), it = hit(wx, wy, false);
       if (it && it.t === 'text') openText(it.x, it.y, e.clientX, e.clientY, it);
-      else if (it && it.t === 'voice') { const l = prompt('اسم التسجيل:', it.label); if (l && l.trim()) apply({ ...clone(it), label: l.trim().slice(0, 40) }); }
+      else if (it && it.t === 'voice') renameVoice(it);
     });
     B.svg.addEventListener('wheel', e => {
       e.preventDefault();
@@ -513,15 +542,34 @@
     $('#bdDel').onclick = () => { const it = B.sel && B.items.get(B.sel); if (it) apply(del(it)); };
     $$('[data-zoom]').forEach(b => b.onclick = () => zoomAt(+b.dataset.zoom > 0 ? 1.25 : .8));
     $('#bdFit').onclick = fitAll;
-    $('#bdClear').onclick = () => { if (live().length && confirm('مسح كل ما على السبورة؟ (يُمسح عند الطرف الآخر أيضًا)')) live().forEach(it => apply(del(it))); };
+    $('#bdClear').onclick = async () => {
+      if (!live().length) return;
+      if (await T.dialogBox({ title: 'مسح السبورة؟', body: '<p>سيُمسح كل ما على سبورة هذه السورة عندك وعند الطرف الآخر. يمكنك التراجع بـ Ctrl+Z.</p>', ok: 'امسح الكل', danger: true })) live().forEach(it => apply(del(it)));
+    };
+    $('#bdSide').onclick = () => { const m = $('#bdMain'); m.classList.toggle('noside'); T.state.settings.bdSide = !m.classList.contains('noside'); T.save(); };
+    $('#bdFull').onclick = () => { const pg = $('.bd-page'); document.fullscreenElement ? document.exitFullscreen() : pg.requestFullscreen && pg.requestFullscreen().catch(() => {}); };
+    $('#bdHelp').onclick = () => { $('#bdTips').hidden = !$('#bdTips').hidden; };
+    $('#bdTipsX').onclick = () => { $('#bdTips').hidden = true; T.state.settings.bdTipsSeen = true; T.save(); };
     $$('[data-add]').forEach(b => b.onclick = () => addAyah(s.n, +b.dataset.add));
     $('#bdRec').onclick = toggleRecord;
     $('#bdName').onchange = e => { T.state.settings.name = e.target.value.trim(); T.save(); send({ type: 'name', name: T.state.settings.name }); };
-    $('#bdInvite').onclick = () => T.copyText(T.inviteLink(), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
+    $('#bdInvite').onclick = () => T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
     $('#bdExc').onclick = () => T.openBoard(s.n);
   }
+  async function renameVoice(it) {
+    const f = await T.dialogBox({ title: 'اسم التسجيل', body: `<label class="dlg-field">الاسم<input name="label" value="${esc(it.label)}" maxlength="40"></label>`, ok: 'حفظ' });
+    const l = f && (f.get('label') || '').trim(); if (l) apply({ ...clone(B.items.get(it.id) || it), label: l });
+  }
+  // أول فتح للسبورة بلا اسم: نسأل عنه مرة واحدة
+  async function askNameOnce() {
+    const st = T.state.settings; if (st.name || st.bdWelcomed) return;
+    st.bdWelcomed = true; T.save();
+    const f = await T.dialogBox({ title: 'ما اسمك؟', body: '<p>يظهر اسمك للطرف الآخر بجانب مؤشّرك وعلى تسجيلاتك الصوتية.</p>' + T.nameField(), ok: 'حفظ', cancel: 'لاحقًا' });
+    const name = f && (f.get('name') || '').trim().slice(0, 24);
+    if (name) { st.name = name; T.save(); const i = $('#bdName'); if (i) i.value = name; send({ type: 'name', name }); }
+  }
   function onKey(e) {
-    if (!B.active || e.target.closest('input, textarea, select')) return;
+    if (!B.active || e.target.closest('input, textarea, select, dialog')) return;
     if (e.code === 'Space') { if (!spaceDown) { spaceDown = true; B.svg.classList.add('panning'); } e.preventDefault(); return; }
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); (k === 'y' || e.shiftKey) ? undoRedo(B.redo, B.undo) : undoRedo(B.undo, B.redo); return; }
@@ -546,6 +594,7 @@
     if (cams[s.n]) { B.cam = { ...cams[s.n] }; setCam(); } else fitAll();
     if (queued && queued.n === s.n) { addAyah(s.n, queued.ai); queued = null; }
     connect(s.n);
+    askNameOnce();
   }
   function leave() {
     if (!B.active) return;

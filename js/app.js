@@ -716,7 +716,7 @@
       const m = e.target.closest('.amark'); if (!m) return;
       e.preventDefault(); showAyahMenu(s, +m.dataset.a, e.clientX, e.clientY);
     };
-    $('[data-invite]').onclick = () => copyText(inviteLink(), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
+    $('[data-invite]').onclick = () => copyText(inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
     bindNotes(s);
   }
   function rerender() {
@@ -796,7 +796,7 @@
     if (!state.settings.boardCode) { state.settings.boardCode = [...crypto.getRandomValues(new Uint8Array(12))].map(hex).join(''); save(); }
     return state.settings.boardCode;
   }
-  const inviteLink = () => `${SITE}#/join/${boardCode()}`;
+  const inviteLink = n => `${SITE}#/join/${boardCode()}${n ? '/' + n : ''}`;
   async function sha(str) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))); }
   async function boardUrl(n) {
     const c = boardCode();
@@ -811,13 +811,41 @@
     if (!w) toast('منع المتصفح فتح السبورة — اسمح بالنوافذ المنبثقة لهذا الموقع', 4000);
     return w;
   }
-  function joinBoard(code) {
-    location.replace('#/');
-    if (!/^[0-9a-f]{24}$/.test(code || '')) { toast('رابط الدعوة غير صحيح'); return; }
-    const old = state.settings.boardCode;
-    if (old && old !== code && !confirm('لديك سبورات سابقة برمز آخر. هل تريد الانتقال إلى سبورات هذا الرابط؟')) return;
-    state.settings.boardCode = code; save();
-    toast('تم الانضمام: أصبحت سبورات السور مشتركة بينكما', 3500);
+  // رابط الدعوة: #/join/الرمز[/رقم السورة] ← نافذة ترحيب تطلب الاسم ثم تفتح السبورة مباشرة
+  async function joinBoard(code, n) {
+    const s = bySurah(n);
+    renderHome();
+    if (!/^[0-9a-f]{24}$/.test(code || '')) { location.replace('#/'); toast('رابط الدعوة غير صحيح', 3000); return; }
+    const old = state.settings.boardCode, other = old && old !== code;
+    const f = await dialogBox({
+      title: 'أهلًا بك في الحلقة',
+      body: `<p>دُعيت إلى السبورات المشتركة${s ? ` — <b>سورة ${esc(s.name)}</b>` : ''}. ما ترسمه أو تسجّله يظهر للطرف الآخر مباشرة.</p>
+        ${nameField()}
+        ${other ? '<p class="dlg-warn">على هذا الجهاز سبورات من حلقة أخرى؛ بالانضمام ستنتقل إلى سبورات هذا الرابط.</p>' : ''}`,
+      ok: s ? 'ادخل إلى السبورة' : 'انضم', cancel: other ? 'إلغاء' : null,
+    });
+    if (!f) { if (location.hash.startsWith('#/join')) location.replace('#/'); return; }
+    state.settings.boardCode = code; state.settings.name = (f.get('name') || '').trim().slice(0, 24); state.settings.bdWelcomed = true; save();
+    location.replace(s ? '#/board/' + s.n : '#/');
+    toast(state.settings.name ? `أهلًا ${state.settings.name} — أصبحت السبورات مشتركة بينكما` : 'تم الانضمام: أصبحت السبورات مشتركة بينكما', 3500);
+  }
+  const nameField = (v = state.settings.name || '') => `<label class="dlg-field">اسمك (يظهر للطرف الآخر)
+      <input name="name" value="${esc(v)}" maxlength="24" placeholder="مثلًا: الشيخ أحمد، أو يوسف" autocomplete="name"></label>
+      <div class="dlg-chips">${['المعلّم', 'الطالب'].map(x => `<button type="button" class="chip" data-fill="${x}">${x}</button>`).join('')}</div>`;
+
+  // نافذة حوار موحّدة (بدل prompt/confirm)؛ تعيد FormData عند التأكيد وnull عند الإلغاء
+  function dialogBox({ title, body, ok = 'حسنًا', cancel = 'إلغاء', danger = false }) {
+    return new Promise(res => {
+      const d = document.createElement('dialog'); d.className = 'dlg';
+      d.innerHTML = `<form method="dialog"><h2>${title}</h2>${body}<div class="dlg-actions">
+        <button value="ok" class="btn ${danger ? 'danger' : 'primary'}">${ok}</button>${cancel ? `<button value="cancel" class="btn" formnovalidate>${cancel}</button>` : ''}</div></form>`;
+      document.body.append(d);
+      $$('[data-fill]', d).forEach(b => b.onclick = () => { const i = $('input[name=name]', d); i.value = b.dataset.fill; i.focus(); });
+      d.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });
+      d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? new FormData($('form', d)) : null; d.remove(); res(v); });
+      d.showModal();
+      const i = $('input', d); if (i) { i.focus(); i.select(); }
+    });
   }
 
   // رسم الآية صورةً بألوان العرض الحالي: HTML داخل SVG ← لوحة رسم ← PNG
@@ -1043,6 +1071,7 @@
 
   function route() {
     clearTimers(); hidePopover(); markStop(); window.BOARD && window.BOARD.leave();
+    $$('dialog.dlg[open]').forEach(d => d.close());
     if (P.n !== null && currentSurah() !== P.n) stopAudio();
     const h = location.hash.replace(/^#/, '') || '/';
     const [path, qs] = h.split('?');
@@ -1050,19 +1079,20 @@
     const parts = path.split('/').filter(Boolean);
     const nav = parts[0] === 'rules' || parts[0] === 'rule' ? 'rules' : parts[0] === 'notes' ? 'notes' : 'home';
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+    document.body.classList.toggle('wide', parts[0] === 'board');
     if (parts[0] === 'surah') renderSurah(parts[1], q);
     else if (parts[0] === 'rules') renderRules();
     else if (parts[0] === 'rule') renderRule(parts[1]);
     else if (parts[0] === 'notes') renderNotes();
     else if (parts[0] === 'mark') renderMark(parts[1]);
-    else if (parts[0] === 'join') joinBoard(parts[1]);
+    else if (parts[0] === 'join') joinBoard(parts[1], parts[2]);
     else if (parts[0] === 'board' && window.BOARD) window.BOARD.open(parts[1], app);
     else renderHome();
   }
   // ما تحتاجه السبورة (js/board.js) من التطبيق
   window.TARTEEL = {
     get state() { return state; }, save, toast, AR, esc, bySurah, segsFor, ayahCardHTML, measureCard, IMG_CSS,
-    playRange, stopAudio, boardCode, inviteLink, sha, openBoard, hasAudio: () => RECS.length > 0, copyText,
+    playRange, stopAudio, boardCode, inviteLink, sha, openBoard, hasAudio: () => RECS.length > 0, copyText, dialogBox, nameField,
   };
   let lastPath = '';
   window.addEventListener('hashchange', () => { route(); const p = location.hash.split('?')[0]; if (p !== lastPath) window.scrollTo(0, 0); lastPath = p; });

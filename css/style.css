@@ -467,7 +467,7 @@ a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
 .popover .menu button small { display: block; font-size: 11px; font-weight: 600; color: var(--ink3); }
 
 /* ───────────── السبورة المدمجة ───────────── */
-.bd-page { display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 120px); min-height: 520px; }
+.bd-page { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 96px); min-height: 520px; background: var(--bg); }
 .bd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bd-head h1 { font-family: 'AmiriTitle', serif; font-size: 26px; margin: 0; color: var(--primary); }
 .bd-net { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: var(--bg2); color: var(--ink2); }
@@ -536,3 +536,32 @@ a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
   .bd-board { height: 70vh; }
   .bd-name { margin-inline-start: 0; }
 }
+/* السبورة بعرض الصفحة كاملًا */
+body.wide main { max-width: none; padding: 12px clamp(10px, 1.5vw, 20px) 12px; }
+.bd-main.noside { grid-template-columns: 1fr; }
+.bd-main.noside .bd-side { display: none; }
+.bd-page:fullscreen { height: 100vh; padding: 12px; }
+.bd-end { margin-inline-start: auto; }
+.bd-remote { align-self: center; font-size: 14px; font-weight: 800; color: #b91c1c; background: #fee2e2; padding: 4px 16px; border-radius: 999px; animation: glowtext 1.4s ease-in-out infinite; }
+.bd-tips { position: absolute; z-index: 3; top: 12px; inset-inline-start: 12px; max-width: 340px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 6px; box-shadow: var(--shadow); font-size: 13px; }
+.bd-tips h4 { margin: 0 0 6px; color: var(--primary); font-size: 15px; }
+.bd-tips ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 5px; line-height: 1.6; }
+.bd-tips kbd { font-family: inherit; font-size: 11px; background: var(--bg2); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+.bd-x { position: absolute; top: 6px; inset-inline-end: 8px; border: 0; background: transparent; font-size: 20px; line-height: 1; color: var(--ink3); cursor: pointer; }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* نافذة الحوار */
+.dlg { border: 0; padding: 0; border-radius: 20px; width: min(440px, calc(100vw - 32px)); background: var(--paper); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.dlg::backdrop { background: rgba(20, 16, 8, .45); backdrop-filter: blur(2px); }
+.dlg[open] { animation: pop .25s; }
+.dlg form { padding: 22px 24px 18px; display: grid; gap: 12px; }
+.dlg h2 { margin: 0; font-family: 'AmiriTitle', serif; font-size: 26px; color: var(--primary); }
+.dlg p { margin: 0; color: var(--ink2); line-height: 1.8; }
+.dlg-warn { background: var(--gold-soft); border-radius: 10px; padding: 6px 10px; font-size: 13px; }
+.dlg-field { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
+.dlg-field input { font: inherit; font-weight: 600; font-size: 16px; padding: 9px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); }
+.dlg-field input:focus { outline: none; border-color: var(--primary); }
+.dlg-chips { display: flex; gap: 6px; margin-top: -4px; }
+.dlg-chips .chip { cursor: pointer; }
+.dlg-actions { display: flex; gap: 8px; margin-top: 4px; }
+.dlg-chips .chip { border: 1px solid var(--line); background: var(--bg2); color: var(--ink2); padding: 3px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; }
+.dlg-chips .chip:hover { border-color: var(--primary); color: var(--primary); }

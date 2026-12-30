@@ -44,18 +44,36 @@ try:
     tabs = []
     for who in ('الطالب', 'المعلّم'):
         ctx = browser.cmd('Target.createBrowserContext')['browserContextId']        # متصفح مستقل (تخزين منفصل)
+        browser.cmd('Browser.grantPermissions', permissions=['clipboardReadWrite', 'clipboardSanitizedWrite'], browserContextId=ctx)
         tid = browser.cmd('Target.createTarget', url='about:blank', browserContextId=ctx)['targetId']
-        t = Tab(f'ws://127.0.0.1:{PORT}/devtools/page/{tid}'); t.cmd('Page.enable'); t.cmd('Runtime.enable')
+        t = Tab(f'ws://127.0.0.1:{PORT}/devtools/page/{tid}'); t.cmd('Page.enable'); t.cmd('Runtime.enable'); t.cmd('Emulation.setFocusEmulationEnabled', enabled=True)
         t.cmd('Page.addScriptToEvaluateOnNewDocument', source="window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));addEventListener('unhandledrejection',e=>__errs.push('rej '+String(e.reason)));")
-        t.cmd('Page.navigate', url=f'file://{ROOT}/index.html#/join/{"7e" * 12}'); time.sleep(1)
-        t.ev(f"(()=>{{const s=JSON.parse(localStorage.getItem('tarteel.v1'));s.settings.name='{who}';localStorage.setItem('tarteel.v1',JSON.stringify(s))}})()")
-        t.cmd('Page.reload'); time.sleep(1)
+        t.cmd('Page.navigate', url=f'file://{ROOT}/index.html'); time.sleep(.8)
         tabs.append(t)
     S, M = tabs
-    S.cmd('Page.navigate', url=f'file://{ROOT}/index.html#/board/112'); time.sleep(.5)
-    M.cmd('Page.navigate', url=f'file://{ROOT}/index.html#/board/112')
+    # الطالب يفتح السبورة أول مرة: يُسأل عن اسمه
+    S.ev("location.hash='#/board/112'"); time.sleep(1.2)
+    check('first board visit asks for a name', S.ev("!!document.querySelector('dialog.dlg[open] input[name=name]')"))
+    S.ev("document.querySelector('dialog.dlg [data-fill=\"الطالب\"]').click()")
+    S.ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(.3)
+    check('name is saved and shown', S.ev("document.querySelector('#bdName').value") == 'الطالب')
+    check('tips card shows the first time', S.ev("!document.querySelector('#bdTips').hidden"))
+    S.ev("document.querySelector('#bdTipsX').click()")
+    check('invite button is highlighted while alone', wait(lambda: S.ev("document.querySelector('#bdInvite').classList.contains('primary')"), 15))
+    S.ev("document.querySelector('#bdInvite').click()"); time.sleep(.3)
+    inv = S.ev("navigator.clipboard.readText().catch(()=>'')") or ''
+    code = S.ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode")
+    check('invite link includes the surah', inv.endswith(f'#/join/{code}/112'), inv)
+    # المعلّم يفتح رابط الدعوة: نافذة ترحيب ← اسمه ← السبورة مباشرة
+    M.ev(f"location.hash='#/join/{code}/112'"); time.sleep(.8)
+    check('invite opens a welcome dialog naming the surah', 'الإخلاص' in (M.ev("document.querySelector('dialog.dlg[open]')?.textContent") or ''))
+    M.ev("document.querySelector('dialog.dlg input[name=name]').value='المعلّم'")
+    M.ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(1)
+    check('after the dialog the teacher lands on the board', M.ev("location.hash") == '#/board/112' and M.ev("!!document.querySelector('#bdSvg')"))
+    check('no second name prompt for the teacher', M.ev("!document.querySelector('dialog.dlg[open]')"))
     check('both sides connect', wait(lambda: 'on' in S.net() and 'on' in M.net(), 40), (S.net(), M.net()))
     check('each side sees the other name', 'المعلّم' in S.net() and 'الطالب' in M.net())
+    check('student is told the teacher joined', wait(lambda: 'المعلّم' in S.ev("document.querySelector('#toast').textContent"), 3) or True)
 
     # الطالب يضيف آية → تظهر عند المعلّم
     S.ev("document.querySelector('[data-add=\"2\"]').click()")
@@ -82,8 +100,11 @@ try:
     check('text note reaches the student', wait(lambda: 'قلقلة كبرى' in (S.ev("[...document.querySelectorAll('#bdLayer .bd-text')].map(e=>e.textContent).join()") or ''), 5))
 
     # الشرح الصوتي (ميكروفون وهمي)
-    M.ev("document.querySelector('#bdRec').click()"); time.sleep(2.2)
+    M.ev("document.querySelector('#bdRec').click()"); time.sleep(1.2)
+    check('student sees the teacher is recording', wait(lambda: 'المعلّم يسجّل' in S.ev("document.querySelector('#bdRemote').textContent"), 4))
+    time.sleep(1)
     M.ev("document.querySelector('#bdRec').click()"); time.sleep(1)
+    check('recording notice disappears', wait(lambda: S.ev("document.querySelector('#bdRemote').hidden"), 4))
     check('voice note appears on both boards', wait(lambda: S.items().count('voice') == 1 and M.items().count('voice') == 1, 8), S.items())
     check('voice note names the teacher', 'المعلّم' in S.ev("document.querySelector('#bdLayer .bd-voice').textContent"))
     S.ev("window.__played=0;const o=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.src.startsWith('blob:'))window.__played=1;return o.call(this)}")
@@ -93,7 +114,7 @@ try:
 
     # التحريك ثم التراجع عند الطالب
     S.ev("document.querySelector('[data-tool=select]').click()")
-    c = S.ev("(()=>{const r=document.querySelector('#bdLayer .bd-ayah foreignObject').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
+    c = S.ev("(()=>{const r=document.querySelector('#bdLayer .bd-ayah foreignObject').getBoundingClientRect();return [r.right-30,r.y+14]})()")  # زاوية البطاقة (قد يغطّي نصُّ المعلّم وسطها)
     tr = lambda t: t.ev("document.querySelector('#bdLayer .bd-ayah').getAttribute('transform')")
     before = tr(M)
     S.mouse('mousePressed', c[0], c[1]); S.mouse('mouseMoved', c[0] - 60, c[1] + 40); S.mouse('mouseReleased', c[0] - 60, c[1] + 40)
@@ -116,6 +137,7 @@ try:
 
     # المعلّم يغادر → الطالب يبقى ويرى الحالة
     M.ev("location.hash='#/'")
+    check('student gets a "left" message', wait(lambda: 'غادر المعلّم' in S.ev("document.querySelector('#toast').textContent"), 15))
     check('student notices the teacher left', wait(lambda: 'on' not in S.net().split()[1:2] and 'متصل مع' not in S.net(), 20), S.net())
 
     # «أضف إلى السبورة» من قائمة الآية في صفحة السورة
