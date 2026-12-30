@@ -30,10 +30,24 @@
     [/already registered|already exists/i, 'هذا البريد مسجَّل من قبل — سجّل الدخول'],
     [/Password should be at least/i, 'كلمة المرور قصيرة (٦ أحرف على الأقل)'],
     [/valid email|invalid.*email/i, 'البريد الإلكتروني غير صحيح'],
+    [/after (\d+) seconds/i, (m) => `انتظر ${AR(m[1])} ثانية ثم أعد المحاولة`],
+    [/email rate limit/i, 'بلغت خدمة البريد حدّها (بضع رسائل في الساعة). إن كنت أكّدت بريدك من قبل فادخل مباشرة، وإلا فأعد المحاولة بعد ساعة.'],
     [/rate limit|too many/i, 'محاولات كثيرة — انتظر قليلًا ثم أعد المحاولة'],
     [/fetch|network/i, 'لا اتصال بالإنترنت'],
   ];
-  const errMsg = e => { const m = String((e && e.message) || e); return (ERR.find(([r]) => r.test(m)) || [0, 'حدث خطأ: ' + m])[1]; };
+  const errMsg = e => {
+    const m = String((e && e.message) || e), hit = ERR.find(([r]) => r.test(m));
+    return !hit ? 'حدث خطأ، أعد المحاولة' : typeof hit[1] === 'function' ? hit[1](m.match(hit[0])) : hit[1];
+  };
+  // عودة من رابط البريد بخطأ (?error=...) — غالبًا رابط استُعمل من قبل أو انتهى
+  const urlErr = (() => {
+    const q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1).replace(/^[^?=]*\?/, ''));
+    const code = q.get('error_code') || q.get('error');
+    if (!code) return null;
+    history.replaceState(null, '', location.pathname + '#/circle');
+    return code === 'otp_expired' ? 'رابط التأكيد استُعمل من قبل أو انتهت صلاحيته. إن كنت ضغطته مرة فحسابك مؤكَّد — ادخل مباشرة. وإلا فاطلب رسالة جديدة.'
+      : 'تعذّر التحقق من الرابط — جرّب الدخول، أو اطلب رسالة جديدة.';
+  })();
 
   /* ── تحميل البيانات ── */
   async function load() {
@@ -86,6 +100,7 @@
     return `<div class="circle-auth card">
       <h1>حلقتي</h1>
       <p class="muted">بالحساب تبقى مرتبطًا بمعلّمك دائمًا: سبورات مشتركة دون روابط، ومهام يضعها لك ويقيّمها. المنصة تعمل كما هي بلا حساب.</p>
+      ${urlErr && !A.user ? `<p class="dlg-warn">${urlErr}</p>` : ''}
       ${pend ? '<p class="dlg-warn">لديك رابط ربط بانتظارك — سجّل الدخول أو أنشئ حسابًا لإتمامه.</p>' : ''}
       <div class="seg auth-tabs"><button data-tab="in" class="${mode === 'in' ? 'on' : ''}">تسجيل الدخول</button><button data-tab="up" class="${mode === 'up' ? 'on' : ''}">حساب جديد</button></div>
       <form class="auth-form" data-mode="${mode}">
@@ -96,6 +111,7 @@
         <label class="dlg-field">البريد الإلكتروني<input name="email" type="email" required dir="ltr" autocomplete="email"></label>
         <label class="dlg-field">كلمة المرور<input name="password" type="password" required minlength="6" dir="ltr" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}"></label>
         <p class="auth-msg" hidden></p>
+        <button type="button" class="link-btn auth-resend" hidden>أرسل رسالة التأكيد مرة أخرى</button>
         <button class="btn primary">${mode === 'up' ? 'أنشئ الحساب' : 'ادخل'}</button>
       </form></div>`;
   }
@@ -110,13 +126,26 @@
           const r = await sb.auth.signUp({ email: d.get('email').trim(), password: d.get('password'),
             options: { data: { name: d.get('name').trim(), role: d.get('role') }, emailRedirectTo: SITE + '#/circle' } });
           if (r.error) throw r.error;
-          if (!r.data.session) say('أُرسلت رسالة تأكيد إلى بريدك — افتحها لتفعيل الحساب ثم ادخل.', true);
+          // بريد مسجَّل ومؤكَّد من قبل: Supabase يردّ بنجاح شكلي بلا هويات
+          if (r.data.user && !(r.data.user.identities || []).length) { say('هذا البريد مسجَّل من قبل — ادخل بكلمة مرورك.'); app.innerHTML = authHTML('in'); bindAuth(); $('.auth-form', app).email.value = d.get('email').trim(); $('.auth-msg', app).hidden = false; $('.auth-msg', app).textContent = 'هذا البريد مسجَّل من قبل — ادخل بكلمة مرورك.'; return; }
+          if (!r.data.session) { say('أُرسلت رسالة تأكيد إلى بريدك (انظر أيضًا في «غير المرغوب»). اضغط الرابط مرة واحدة، ثم ادخل هنا.', true); resend.hidden = false; }
         } else {
           const r = await sb.auth.signInWithPassword({ email: d.get('email').trim(), password: d.get('password') });
           if (r.error) throw r.error;
         }
-      } catch (err) { say(errMsg(err)); }
+      } catch (err) {
+        say(errMsg(err));
+        if (/not confirmed/i.test(err.message || '')) resend.hidden = false;
+      }
       btn.disabled = false;
+    };
+    const resend = $('.auth-resend', app);
+    resend.onclick = async () => {
+      const email = f.email.value.trim(); if (!email) { say('اكتب بريدك أولًا'); return; }
+      resend.disabled = true;
+      const r = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: SITE + '#/circle' } });
+      say(r.error ? errMsg(r.error) : 'أُرسلت رسالة جديدة — افتح أحدث رسالة فقط.', !r.error);
+      setTimeout(() => { resend.disabled = false; }, 60000);
     };
   }
 
