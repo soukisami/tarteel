@@ -678,6 +678,7 @@
     const counts = rulesInSurah(s);
     const { mode, wajh } = state.settings;
     spot = null; spotIdx = -1;
+    if (q.tab === 'notes' || q.tab === 'rules') surahTab = q.tab;
 
     app.innerHTML = `
       <div class="crumbs">
@@ -741,6 +742,7 @@
     if (window.ACCOUNT) window.ACCOUNT.fill();
     initVisuals(app);
     if (q.spot && RULES[q.spot]) setSpot(s, q.spot, q.k);
+    if (q.tab === 'notes') setTimeout(() => { const t = $('#noteForm textarea'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 100);
   }
 
   function bindSurah(s) {
@@ -1002,7 +1004,9 @@
     return `<div class="note ${nt.type} ${nt.done ? 'fixed' : ''}" data-id="${nt.id}" data-n="${n}">
       <div class="nmeta"><span class="type-badge ${nt.type}">${NOTE_TYPES[nt.type]}</span>${r ? `<span class="chip" style="--c:${r.color};font-size:11px">${r.name}</span>` : ''}${showSurah ? `<a href="#/surah/${n}" class="chip" style="--c:var(--primary);font-size:11px">سورة ${bySurah(n).name}</a>` : ''}<span>${fmtDate(nt.at)}</span></div>
       <div class="ntext">${esc(nt.text)}</div>
-      <div class="nact">${nt.type !== 'note-t' ? `<button data-toggle>${nt.done ? 'إلغاء' : nt.type === 'mistake' ? '✓ صحّحته' : '✓ أُجيب'}</button>` : ''}<button data-del>حذف</button></div>
+      <div class="nreply" data-reply="${nt.id}"></div>
+      <div class="nact">${nt.type !== 'note-t' ? `<button data-toggle>${nt.done ? 'إلغاء' : nt.type === 'mistake' ? '✓ صحّحته' : '✓ أُجيب'}</button>` : ''}<button data-del>حذف</button>
+        ${window.ACCOUNT && window.ACCOUNT.canShare() ? `<button data-share class="${nt.shared ? 'on' : ''}" title="${nt.shared ? 'يراها معلّمك ويمكنه الرد — اضغط لإيقاف المشاركة' : 'لا يراها أحد غيرك — اضغط ليراها معلّمك'}">${nt.shared ? '✓ يراها ' + esc(window.ACCOUNT.teacherName() || 'معلّمك') : 'شاركها مع معلّمي'}</button>` : ''}</div>
     </div>`;
   }
   function notesCardHTML(s) {
@@ -1035,23 +1039,41 @@
     $$('.note', root).forEach(el => {
       const list = sState(+el.dataset.n).notes, nt = list.find(x => x.id === el.dataset.id);
       const t = $('[data-toggle]', el), d = $('[data-del]', el);
-      if (t) t.onclick = () => { nt.done = !nt.done; save(); rerender(); };
-      d.onclick = () => { if (confirm('حذف هذه الملاحظة؟')) { list.splice(list.indexOf(nt), 1); save(); rerender(); } };
+      const n = +el.dataset.n, A = window.ACCOUNT, sh = $('[data-share]', el);
+      if (t) t.onclick = () => { nt.done = !nt.done; save(); rerender(); if (nt.shared && A) A.shareNote(n, nt, true); };
+      d.onclick = () => { if (confirm('حذف هذه الملاحظة؟')) { list.splice(list.indexOf(nt), 1); save(); rerender(); if (nt.shared && A) A.shareNote(n, nt, false); } };
+      if (sh) sh.onclick = async () => { sh.disabled = true; const on = !nt.shared;
+        if (await A.shareNote(n, nt, on)) { nt.shared = on; save(); rerender(); toast(on ? 'يرى معلّمك هذه الملاحظة الآن' : 'أُوقفت المشاركة'); } else sh.disabled = false; };
     });
   }
 
   /* ───────────── صفحة الأحكام ───────────── */
+  // بحث يتجاهل التشكيل وصور الألف والتاء المربوطة
+  const norm = t => String(t || '').replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+  const ruleLevel = id => { const t = firstTaught(id); return !t ? 'later' : sState(t.n).status === 'done' ? 'done' : sState(t.n).status === 'learning' ? 'learning' : 'new'; };
+  let ruleQuery = '';
   function renderRules() {
-    app.innerHTML = `<h1 style="font-family:'AmiriTitle',serif;color:var(--primary)">مكتبة الأحكام</h1>
-      <p class="muted">كل الأحكام التي سنمرّ بها في رحلتنا. الأحكام التي لم يأتِ دورها بعد تبقى هنا حتى نصل إليها.</p>
-      ${GROUPS.map(g => {
-        const ids = RULE_IDS.filter(id => RULES[id].group === g.id);
+    const taught = RULE_IDS.filter(id => firstTaught(id)), learned = taught.filter(id => ruleLevel(id) === 'done');
+    app.innerHTML = `<div class="rules-head"><div><h1 style="font-family:'AmiriTitle',serif;color:var(--primary);margin:0">مكتبة الأحكام</h1>
+        <p class="muted" style="margin:4px 0 0">كل الأحكام التي سنمرّ بها في رحلتنا. الأحكام التي لم يأتِ دورها بعد تبقى هنا حتى نصل إليها.</p></div>
+        <div class="rules-progress"><b>${AR(learned.length)}</b><span>من ${AR(taught.length)} ${taught.length > 10 ? 'حكمًا' : 'أحكام'} — ${learned.length === 1 ? 'تعلّمته' : 'تعلّمتها'}</span><i style="--p:${taught.length ? learned.length / taught.length : 0}"></i></div></div>
+      <label class="rule-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="ruleQ" placeholder="ابحث عن حكم، مثلًا: إخفاء" value="${esc(ruleQuery)}" autocomplete="off"></label>
+      <div id="rulesList"></div>`;
+    const draw = () => {
+      const q = norm(ruleQuery.trim());
+      const html = GROUPS.map(g => {
+        const ids = RULE_IDS.filter(id => RULES[id].group === g.id && (!q || norm(RULES[id].name + ' ' + RULES[id].short + ' ' + g.name).includes(q)));
+        if (!ids.length) return '';
         return `<h2 class="section-title">${g.name}</h2><div class="rules-grid">${ids.map(id => {
-          const r = RULES[id], t = firstTaught(id);
-          return `<a class="card rule-tile" href="#/rule/${id}" style="--c:${r.color}"><h3>${r.name}</h3><p>${r.short}</p>
-            <div class="where">${t ? `يُدرَّس في: <b>سورة ${t.name}</b> ${sState(t.n).status === 'done' ? '✓' : ''}` : 'لاحقًا في الرحلة'}</div></a>`;
+          const r = RULES[id], t = firstTaught(id), lv = ruleLevel(id);
+          return `<a class="card rule-tile lv-${lv}" href="#/rule/${id}" style="--c:${r.color}"><h3>${r.name}${lv === 'done' ? '<span class="lv-badge">✓ تعلّمته</span>' : lv === 'learning' ? '<span class="lv-badge l">قيد التعلّم</span>' : ''}</h3><p>${r.short}</p>
+            <div class="where">${t ? `يُدرَّس في: <b>سورة ${t.name}</b>` : 'لاحقًا في الرحلة'}</div></a>`;
         }).join('')}</div>`;
-      }).join('')}`;
+      }).join('');
+      $('#rulesList').innerHTML = html || `<div class="card pad empty">لا حكم يطابق «${esc(ruleQuery)}».</div>`;
+    };
+    $('#ruleQ').oninput = e => { ruleQuery = e.target.value; draw(); };
+    draw();
   }
   function renderRule(id) {
     const r = RULES[id]; if (!r) return renderRules();
@@ -1060,31 +1082,88 @@
     app.innerHTML = `<div class="crumbs"><a class="btn small" href="#/rules">→ كل الأحكام</a>${t ? `<a class="btn small primary" href="#/surah/${t.n}">درسه في سورة ${t.name}</a>` : ''}</div>
       <div class="rule-detail">
         <div>${ruleCardHTML(id, null)}</div>
-        <div class="card pad" style="--c:${r.color}">
+        <div class="rule-col"><div class="card pad" style="--c:${r.color}">
           <h2 style="color:var(--c)">أمثلة من السور</h2>
           ${all.length ? all.map(({ s, ex }) => `<div style="margin-top:12px"><b>سورة ${s.name}</b><div class="examples">${ex.map(e => `<a class="btn" style="font-family:'AmiriQuran',serif;font-size:20px;padding:0 12px" href="#/surah/${s.n}?spot=${id}&k=${e.k}">${e.word}</a>`).join('')}</div></div>`).join('')
             : '<p class="muted">لا أمثلة في السور الموجودة حاليًا.</p>'}
         </div>
+        ${all.length ? `<div class="card pad quiz" id="quiz" style="--c:${r.color}"></div>` : ''}</div>
       </div>`;
     $$('.rule-card [data-spot]').forEach(b => b.remove());
     initVisuals(app);
+    const qz = $('#quiz'); if (qz) quiz(id, qz);
+  }
+  // «تدرّب»: أي هذه الكلمات فيها الحكم؟ (من السور الموجودة)
+  function quizQuestions(id) {
+    const yes = [], other = [], plain = [], seen = new Set();
+    SURAHS.forEach(s => segsFor(s, state.settings.wajh).forEach(ayah => ayah.forEach(o => {
+      const w = (o.word || '').trim(); if (!w || seen.has(w)) return; seen.add(w);
+      (o.rules.includes(id) ? yes : o.rules.length ? other : plain).push({ w, s, rules: o.rules });
+    })));
+    const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    if (!yes.length || other.length + plain.length < 3) return [];
+    return shuf(yes).slice(0, 5).map(c => {
+      const o2 = shuf(other), wrong = o2.slice(0, 2).concat(shuf(plain), o2.slice(2)).slice(0, 3);
+      return { right: c, opts: shuf([c, ...wrong]) };
+    });
+  }
+  function quiz(id, box) {
+    const r = RULES[id];
+    let qs = [], i = 0, score = 0;
+    const start = () => { qs = quizQuestions(id); i = 0; score = 0; step(); };
+    const intro = () => { box.innerHTML = `<h2 style="color:var(--c)">تدرّب</h2><p class="muted">${AR(5)} أسئلة قصيرة: أي الكلمات فيها «${r.name}»؟</p><button class="btn primary" data-qstart>ابدأ التدريب</button>`; $('[data-qstart]', box).onclick = start; };
+    const step = () => {
+      if (!qs.length) { box.innerHTML = `<h2 style="color:var(--c)">تدرّب</h2><p class="muted">لا أمثلة كافية لهذا الحكم في السور الموجودة بعد.</p>`; return; }
+      if (i >= qs.length) {
+        box.innerHTML = `<h2 style="color:var(--c)">تدرّب</h2><div class="quiz-end"><b>${AR(score)} من ${AR(qs.length)}</b><p>${score === qs.length ? 'ممتاز — أتقنت تمييز هذا الحكم.' : score >= qs.length - 1 ? 'أحسنت، راجع ما فاتك.' : 'راجع الأمثلة أعلاه ثم أعد المحاولة.'}</p></div><button class="btn primary" data-qstart>مرة أخرى</button>`;
+        $('[data-qstart]', box).onclick = start; return;
+      }
+      const q = qs[i];
+      box.innerHTML = `<div class="quiz-top"><h2 style="color:var(--c);margin:0">تدرّب</h2><span class="muted">السؤال ${AR(i + 1)} من ${AR(qs.length)}</span></div>
+        <p>أي هذه الكلمات فيها <b style="color:var(--c)">${r.name}</b>؟</p>
+        <div class="quiz-opts">${q.opts.map((o, k) => `<button class="quiz-opt q" data-k="${k}">${o.w}<small>سورة ${o.s.name}</small></button>`).join('')}</div>
+        <div class="quiz-fb" hidden></div>`;
+      $$('.quiz-opt', box).forEach(b => b.onclick = () => {
+        const pick = q.opts[+b.dataset.k], ok = pick === q.right; if (ok) score++;
+        $$('.quiz-opt', box).forEach(x => { x.disabled = true; const o = q.opts[+x.dataset.k]; if (o === q.right) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
+        const fb = $('.quiz-fb', box); fb.hidden = false;
+        fb.innerHTML = `<span>${ok ? 'أحسنت ✓' : `الصواب: «<span class="q">${q.right.w}</span>»`}${!ok && pick.rules.length ? ` — وفي «<span class="q">${pick.w}</span>»: ${pick.rules.map(x => RULES[x] ? RULES[x].name : '').filter(Boolean).join('، ')}` : ''}</span><button class="btn small primary" data-qnext>${i + 1 < qs.length ? 'التالي' : 'النتيجة'}</button>`;
+        $('[data-qnext]', box).onclick = () => { i++; step(); };
+      });
+    };
+    intro();
   }
 
   /* ───────────── صفحة الملاحظات ───────────── */
-  let noteFilter = 'all';
+  let noteFilter = 'all', noteSurah = '', noteQuery = '';
   function renderNotes() {
-    const groups = SURAHS.map(s => ({ s, notes: sState(s.n).notes.filter(nt =>
-      noteFilter === 'all' || (noteFilter === 'open' ? (nt.type !== 'note-t' && !nt.done) : nt.type === noteFilter)) })).filter(g => g.notes.length);
+    const total = SURAHS.reduce((k, s) => k + sState(s.n).notes.length, 0);
+    const next = SURAHS.find(s => sState(s.n).status !== 'done') || SURAHS[0];
+    if (!total) {
+      app.innerHTML = `<h1 style="font-family:'AmiriTitle',serif;color:var(--primary)">دفتر الملاحظات</h1>
+        <div class="card notes-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg>
+          <h2>دفترك فارغ</h2><p>اكتب في صفحة كل سورة ما يقوله شيخك: <b>خطأ</b> وقعت فيه لتصحّحه، أو <b>سؤالًا</b> تريد أن تسأله، أو <b>ملاحظة</b> تريد تذكّرها. تجتمع كلها هنا.</p>
+          <a class="btn primary" href="#/surah/${next.n}?tab=notes">اكتب أول ملاحظة في سورة ${next.name}</a></div>`;
+      return;
+    }
+    const q = norm(noteQuery.trim());
+    const groups = SURAHS.filter(s => !noteSurah || String(s.n) === noteSurah).map(s => ({ s, notes: sState(s.n).notes.filter(nt =>
+      (noteFilter === 'all' || (noteFilter === 'open' ? (nt.type !== 'note-t' && !nt.done) : nt.type === noteFilter)) && (!q || norm(nt.text + ' ' + (nt.rule && RULES[nt.rule] ? RULES[nt.rule].name : '')).includes(q))) })).filter(g => g.notes.length);
+    const withNotes = SURAHS.filter(s => sState(s.n).notes.length);
     app.innerHTML = `<h1 style="font-family:'AmiriTitle',serif;color:var(--primary)">دفتر الملاحظات</h1>
+      <div class="notes-tools"><label class="rule-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="noteQ" placeholder="ابحث في ملاحظاتك" value="${esc(noteQuery)}" autocomplete="off"></label>
+        <select id="noteS" aria-label="السورة"><option value="">كل السور</option>${withNotes.map(s => `<option value="${s.n}" ${String(s.n) === noteSurah ? 'selected' : ''}>سورة ${s.name} (${AR(sState(s.n).notes.length)})</option>`).join('')}</select></div>
       <div class="filters">${[['all', 'الكل'], ['open', 'لم تُحلّ بعد'], ['mistake', 'الأخطاء'], ['question', 'الأسئلة'], ['note-t', 'الملاحظات']].map(([k, l]) => `<button class="btn small ${noteFilter === k ? 'primary' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
-      ${groups.length ? groups.map(({ s, notes }) => `<div class="notes-group"><h3><a href="#/surah/${s.n}">سورة ${s.name}</a></h3><div class="note-list">${notes.slice().reverse().map(nt => noteHTML(nt, s.n)).join('')}</div></div>`).join('')
-        : '<div class="card pad empty">لا ملاحظات هنا بعد. أضف ملاحظاتك من صفحة كل سورة.</div>'}
+      <div id="notesList">${groups.length ? groups.map(({ s, notes }) => `<div class="notes-group"><h3><a href="#/surah/${s.n}">سورة ${s.name}</a></h3><div class="note-list">${notes.slice().reverse().map(nt => noteHTML(nt, s.n)).join('')}</div></div>`).join('')
+        : '<div class="card pad empty">لا ملاحظات تطابق هذا البحث.</div>'}</div>
       <div class="card backup">
         <p>الملاحظات والتقدّم محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية لتنقلها إلى جهاز آخر أو لتشاركها مع شيخك.</p>
         <button class="btn" data-export>تصدير نسخة احتياطية</button>
         <label class="btn" style="cursor:pointer">استيراد نسخة<input type="file" accept="application/json,.json" hidden data-import></label>
       </div>`;
     $$('[data-f]').forEach(b => b.onclick = () => { noteFilter = b.dataset.f; renderNotes(); });
+    $('#noteS').onchange = e => { noteSurah = e.target.value; renderNotes(); };
+    let qt; $('#noteQ').oninput = e => { noteQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => { const pos = e.target.selectionStart; renderNotes(); const i = $('#noteQ'); i.focus(); i.setSelectionRange(pos, pos); }, 200); };
     bindNoteActions(app);
     $('[data-export]').onclick = () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -1140,7 +1219,7 @@
   // ما تحتاجه السبورة (js/board.js) من التطبيق
   window.TARTEEL = {
     get state() { return state; }, save, toast, AR, esc, bySurah, segsFor, ayahCardHTML, measureCard, IMG_CSS,
-    playRange, stopAudio, boardCode, inviteLink, sha, openBoard, hasAudio: () => RECS.length > 0, copyText, dialogBox, nameField,
+    playRange, stopAudio, boardCode, inviteLink, sha, openBoard, hasAudio: () => RECS.length > 0, copyText, dialogBox, nameField, rerender,
   };
   let lastPath = '';
   window.addEventListener('hashchange', () => { route(); const p = location.hash.split('?')[0]; if (p !== lastPath) window.scrollTo(0, 0); lastPath = p; });

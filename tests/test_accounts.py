@@ -155,6 +155,29 @@ try:
       return [!!a.error,(b.data||[]).length,!!c.error,!!d.error]})()""" % (json.dumps(SE), json.dumps(SPW)))
     check('RLS: student cannot create/approve tasks, change codes, or reassign meetings', hack == [True, 0, True, True], hack)
 
+    # مشاركة ملاحظة مع المعلّم والرد عليها
+    S.go('#/surah/112'); time.sleep(1.2)
+    S.ev("(()=>{const f=document.querySelector('#noteForm');f.text.value='كيف أقلقل الدال في «أحد» عند الوصل؟';f.type.value='question';f.requestSubmit()})()"); time.sleep(.6)
+    check('new note shows «share with my teacher»', wait(lambda: 'شاركها مع معلّمي' in S.text('.notes-card .note [data-share]')), S.text('.notes-card .note .nact'))
+    S.ev("document.querySelector('.notes-card .note [data-share]').click()")
+    check('sharing marks the note as seen by the teacher', wait(lambda: 'يراها الشيخ تجربة' in S.text('.notes-card .note [data-share]')), S.text('.notes-card .note .nact'))
+    check('LIVE: teacher sees the shared question', wait(lambda: 'أقلقل الدال' in M.text('[data-part=snotes]'), 10), M.text('[data-part=snotes]')[:80])
+    check('LIVE: teacher is notified', 'شارك سؤالًا' in M.text('#toast'), M.text('#toast'))
+    M.ev("document.querySelector('[data-replynote]').click()"); time.sleep(.4)
+    M.ev("document.querySelector('dialog.dlg textarea[name=reply]').value='لا تقلقل عند الوصل، فقط عند الوقف';document.querySelector('dialog.dlg button[value=ok]').click()")
+    check('teacher reply is saved', wait(lambda: 'ردّك' in M.text('[data-part=snotes]')))
+    check('LIVE: student sees the reply under the note', wait(lambda: 'فقط عند الوقف' in S.text('.notes-card [data-reply]'), 10), S.text('.notes-card [data-reply]'))
+    hack2 = M.ev("""(async()=>{const s=window.supabase.createClient('https://ncovurfsntechgehnshf.supabase.co','sb_publishable_2hMM_m4LlHcIG_e8fdB99A_ZxcZ2N0W',{auth:{storageKey:'y'}});
+      await s.auth.signInWithPassword({email:%s,password:%s});
+      const a=await s.from('notes').update({text:'x'}).neq('id',0).select();
+      const b=await s.from('notes').insert({local_id:'z',surah:112,text:'x'}).select();
+      return [(a.data||[]).length, (b.data||[]).length]})()""" % (json.dumps(TE), json.dumps(TP)))
+    check('RLS: teacher cannot edit the student note text', hack2 == [0, 1], hack2)
+    M.ev("""(async()=>{const s=window.supabase.createClient('https://ncovurfsntechgehnshf.supabase.co','sb_publishable_2hMM_m4LlHcIG_e8fdB99A_ZxcZ2N0W',{auth:{storageKey:'y'}});await s.from('notes').delete().eq('local_id','z')})()""")
+    S.ev("document.querySelector('.notes-card .note [data-share]').click()")
+    check('LIVE: unsharing removes it from the teacher', wait(lambda: 'أقلقل الدال' not in M.text('[data-part=snotes]'), 10))
+    S.go('#/circle'); time.sleep(1)
+
     # التنظيف
     M.ev("document.querySelector('[data-calday=\"\"]')?.click()"); time.sleep(.3)
     for _ in range(4):

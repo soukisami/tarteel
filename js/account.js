@@ -51,17 +51,18 @@
 
   /* ── تحميل البيانات ── */
   async function load() {
-    if (!sb || !A.user) { A.me = null; A.links = []; A.tasks = []; A.meets = []; A.people = {}; return; }
+    if (!sb || !A.user) { A.me = null; A.links = []; A.tasks = []; A.meets = []; A.notes = []; A.people = {}; return; }
     const uid = A.user.id;
     const since = new Date(Date.now() - 60 * 864e5).toISOString();
-    const [me, links, tasks, meets] = await Promise.all([
+    const [me, links, tasks, meets, notes] = await Promise.all([
       sb.from('profiles').select('*').eq('id', uid).single(),
       sb.from('links').select('*').order('created_at'),
       sb.from('tasks').select('*').order('created_at', { ascending: false }),
       sb.from('meetings').select('*').gte('starts_at', since).order('starts_at'),
+      sb.from('notes').select('*').order('created_at', { ascending: false }),
     ]);
     if (me.error) throw me.error;
-    A.me = me.data; A.links = links.data || []; A.tasks = tasks.data || []; A.meets = meets.data || [];
+    A.me = me.data; A.links = links.data || []; A.tasks = tasks.data || []; A.meets = meets.data || []; A.notes = notes.data || [];
     const ids = [...new Set(A.links.flatMap(l => [l.teacher_id, l.student_id]).filter(x => x !== uid))];
     A.people = {};
     if (ids.length) { const p = await sb.from('profiles').select('id,name,role,board_code').in('id', ids); (p.data || []).forEach(x => A.people[x.id] = x); }
@@ -98,7 +99,7 @@
     fill();
   }
   // تنبيه بما غيّره الطرف الآخر (عند التحديث المباشر)
-  const snapshot = () => ({ tasks: new Map(A.tasks.map(t => [t.id, t.status])), meets: new Set(A.meets.map(m => m.id + ':' + m.status + ':' + m.starts_at)), links: new Map(A.links.map(l => [l.id, l.status])) });
+  const snapshot = () => ({ notes: new Map((A.notes || []).map(x => [x.id, x.reply])), tasks: new Map(A.tasks.map(t => [t.id, t.status])), meets: new Set(A.meets.map(m => m.id + ':' + m.status + ':' + m.starts_at)), links: new Map(A.links.map(l => [l.id, l.status])) });
   function notifyChanges(b) {
     if (!A.me) return;
     const isT = A.me.role === 'teacher', who = id => (A.people[id] || {}).name || 'الطرف الآخر';
@@ -115,6 +116,9 @@
     A.links.forEach(l => { const was = b.links.get(l.id); if (was === undefined && l.requested_by !== A.user.id) msgs.push(`طلب ربط جديد من ${who(l.requested_by)}`); else if (was === 'pending' && l.status === 'accepted') msgs.push(`قبل ${partner(l).name} طلب الربط`); });
     const nm = A.meets.filter(m => !b.meets.has(m.id + ':' + m.status + ':' + m.starts_at) && m.created_by !== A.user.id);
     if (nm.length) msgs.push(nm.length === 1 ? `${who(nm[0].created_by)} ${nm[0].status === 'cancelled' ? 'ألغى لقاء' : 'حدّد لقاء'} ${fmtWhen(nm[0].starts_at)}` : `تحديث في المواعيد (${AR(nm.length)})`);
+    (A.notes || []).forEach(x => { const was = b.notes.get(x.id);
+      if (isT && was === undefined && x.owner_id !== A.user.id) msgs.push(`${who(x.owner_id)} شارك ${x.type === 'question' ? 'سؤالًا' : x.type === 'mistake' ? 'خطأً' : 'ملاحظة'} في سورة ${surahName(x.surah)}`);
+      if (!isT && x.owner_id === A.user.id && x.reply && was !== undefined && was !== x.reply) msgs.push(`ردّ ${who(x.reply_by)} على ملاحظتك في سورة ${surahName(x.surah)}`); });
     if (msgs.length) toast(msgs.slice(0, 2).join(' · '), 5000);
   }
   // التحديث المباشر (Supabase Realtime): أي تغيير في المهام أو الربط أو المواعيد يعيد التحميل
@@ -123,7 +127,7 @@
     if (chan || !A.user) return;
     const kick = () => { clearTimeout(liveT); liveT = setTimeout(() => refresh(true), 250); };
     chan = sb.channel('circle-' + A.user.id);
-    ['tasks', 'links', 'meetings'].forEach(table => chan.on('postgres_changes', { event: '*', schema: 'public', table }, kick));
+    ['tasks', 'links', 'meetings', 'notes'].forEach(table => chan.on('postgres_changes', { event: '*', schema: 'public', table }, kick));
     chan.subscribe();
   }
   function unsubscribe() { if (chan) { sb.removeChannel(chan); chan = null; } }
@@ -358,6 +362,17 @@
     done: () => { const isT = A.me.role === 'teacher', list = A.tasks.filter(forWho).filter(t => t.status === 'approved');
       return list.length ? `<h2>${isT ? 'أُنجزت' : 'أنجزتها'} <small>(${AR(list.length)})</small></h2><ul class="tasks">${list.map(t => taskRow(t, isT)).join('')}</ul>` : ''; },
     meets: () => meetsHTML(),
+    snotes: () => { if (A.me.role !== 'teacher') return '';
+      const l = whoLink(), list = (A.notes || []).filter(x => x.owner_id !== A.user.id && (!l || x.owner_id === l.student_id));
+      if (!list.length) return '';
+      const pend = x => x.type === 'question' && !x.reply && !x.done;
+      list.sort((a, b) => pend(b) - pend(a) || (a.created_at < b.created_at ? 1 : -1));
+      const row = x => `<li class="snote ${x.type}${x.done ? ' fixed' : ''}"><div><div class="nmeta"><span class="type-badge ${x.type}">${NT[x.type]}</span><a href="#/surah/${x.surah}">سورة ${esc(surahName(x.surah))}</a> · ${esc((A.people[x.owner_id] || {}).name || '')}${x.done ? ' · ' + (x.type === 'mistake' ? 'صحّحه ✓' : 'أُجيب ✓') : ''}</div>
+        <p>${esc(x.text)}</p>${x.reply ? `<p class="task-fb"><b>ردّك:</b> ${esc(x.reply)}</p>` : ''}</div><button class="btn small${pend(x) ? ' primary' : ''}" data-replynote="${x.id}">${x.reply ? 'عدّل الرد' : 'ردّ'}</button></li>`;
+      const n = list.filter(pend).length;
+      const one = l || (accepted().length === 1 ? accepted()[0] : null);
+      return `<h2>${one ? 'ملاحظات ' + esc(partner(one).name) + ' وأسئلته' : 'ملاحظات طلابك وأسئلتهم'} ${n ? `<small>(${AR(n)} بلا رد)</small>` : ''}</h2><ul class="snotes">${list.slice(0, 6).map(row).join('')}</ul>
+        ${list.length > 6 ? `<details><summary class="link-btn">عرض الكل (${AR(list.length)})</summary><ul class="snotes">${list.slice(6).map(row).join('')}</ul></details>` : ''}`; },
     progress: () => { const isT = A.me.role === 'teacher', acc = accepted().filter(l => who === 'all' || l.id === +who);
       return acc.map(l => progCard(l, isT)).join(''); },
   };
@@ -407,6 +422,7 @@
           <button class="btn primary">أضف المهمة</button>
         </form></section></details>` : ''}
         <section class="card circle-tasks" data-part="open"></section>
+        ${isT ? '<section class="card circle-snotes" data-part="snotes"></section>' : ''}
         <section class="card circle-tasks" data-part="done"></section>
       </div>
       <div data-tabpane="meets">
@@ -475,6 +491,12 @@
     else if (d.meet) run(sb.from('meetings').update({ status: d.to }).eq('id', +d.meet), d.to === 'done' ? 'سُجّل اللقاء — تمّ ✓' : d.to === 'cancelled' ? 'أُلغي اللقاء' : 'أُعيد الموعد');
     else if (d.delmeet) { if (await T.dialogBox({ title: 'حذف الموعد؟', body: '', ok: 'احذف', danger: true })) run(sb.from('meetings').delete().eq('id', +d.delmeet), 'حُذف الموعد'); }
     else if (d.ics) downloadIcs(A.meets.find(x => x.id === +d.ics));
+    else if (d.replynote) {
+      const x = A.notes.find(y => y.id === +d.replynote);
+      const f = await T.dialogBox({ title: 'ردّ على ' + (x.type === 'question' ? 'السؤال' : 'الملاحظة'), ok: 'أرسل الرد', body: `<p class="dlg-quote">${esc(x.text)}</p>
+        <label class="dlg-field">ردّك<textarea name="reply" rows="3" maxlength="2000">${esc(x.reply)}</textarea></label>` });
+      if (f) run(sb.rpc('reply_note', { note_id: x.id, reply: (f.get('reply') || '').trim() }), 'أُرسل الرد');
+    }
   }
   function bindHome() {
     app.onclick = e => { const b = e.target.closest('button, [data-calday]'); if (b && app.contains(b)) act(b, e); };
@@ -552,10 +574,28 @@
   function fill() {
     $$('[data-jtask]').forEach(el => { const n = +el.dataset.jtask, t = linkedOk() && A.tasks.find(x => x.status !== 'approved' && x.surahs.includes(n));
       el.innerHTML = t ? `<span class="jtask-chip st-${t.status}">${A.me.role === 'teacher' ? (t.status === 'ready' ? 'جاهز للتسميع' : 'مهمة') : t.status === 'ready' ? 'أعلنت أنك جاهز' : 'مهمة'}${t.due ? ' · ' + (t.due < today() && t.status !== 'ready' ? 'متأخرة' : 'قبل ' + new Date(t.due + 'T12:00').toLocaleDateString('ar-u-nu-arab', { day: 'numeric', month: 'long' })) : ''}</span>` : ''; });
+    fillReplies();
     const el = $('#acctSlot'); if (!el) return;
     el.innerHTML = el.dataset.acct === 'home' ? homeSlot() : surahSlot(+el.dataset.n);
     el.onclick = e => { const b = e.target.closest('[data-sready]'); if (!b) return; b.disabled = true;
       run(sb.rpc('set_task_ready', { task_id: +b.dataset.sready, ready: b.dataset.v === '1' }), b.dataset.v === '1' ? 'أُبلغ معلّمك أنك جاهز' : 'تراجعت'); };
+  }
+
+  /* ── مشاركة الملاحظات مع المعلّم (اختيارية لكل ملاحظة، والافتراضي ألا تُشارك) ── */
+  const NT = { 'note-t': 'ملاحظة', mistake: 'خطأ', question: 'سؤال' };
+  const canShare = () => !!(A.me && A.me.role === 'student' && accepted().length);
+  const ownNote = localId => (A.notes || []).find(x => x.owner_id === A.user.id && x.local_id === localId);
+  async function shareNote(n, nt, on) {
+    if (!canShare()) return false;
+    const row = ownNote(nt.id), body = { surah: n, type: nt.type, rule: nt.rule || null, text: nt.text, done: !!nt.done };
+    const r = !on ? (row ? await sb.from('notes').delete().eq('id', row.id) : {})
+      : row ? await sb.from('notes').update({ ...body, updated_at: new Date().toISOString() }).eq('id', row.id) : await sb.from('notes').insert({ ...body, local_id: nt.id });
+    if (r.error) { toast(errMsg(r.error), 3500); return false; }
+    await refresh(); return true;
+  }
+  function fillReplies() {
+    $$('[data-reply]').forEach(el => { const x = A.user && ownNote(el.dataset.reply);
+      el.innerHTML = x && x.reply ? `<b>ردّ ${esc((A.people[x.reply_by] || {}).name || 'الشيخ')}:</b> ${esc(x.reply)}` : ''; });
   }
 
   /* ── البدء ── */
@@ -568,6 +608,8 @@
     const pend = sessionStorage.getItem('tarteel.link');
     if (A.user && pend) finishLink(pend);
     else if (onPage()) draw();
+    // أزرار مشاركة الملاحظات تظهر بعد معرفة الحساب
+    if (/^#\/(notes|surah)/.test(location.hash) && T.rerender) T.rerender();
   }
   if (sb) {
     sb.auth.getSession().then(({ data }) => onSession(data.session));
@@ -576,5 +618,6 @@
     // رابط تأكيد البريد (PKCE) يعود بـ ?code= ؛ نظّف العنوان بعد الدخول
     if (location.search.includes('code=')) setTimeout(() => history.replaceState(null, '', location.pathname + (location.hash || '#/circle')), 1500);
   } else { A.ready = true; readyRes(); }
-  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; } };
+  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; }, canShare, shareNote,
+    teacherName: () => { const l = accepted()[0]; return l ? partner(l).name : ''; } };
 })();
