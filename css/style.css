@@ -1,0 +1,459 @@
+@font-face { font-family: 'AmiriQuran'; src: url('../fonts/AmiriQuran.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'AmiriTitle'; src: url('../fonts/Amiri-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Cairo'; src: url('../fonts/Cairo.woff2') format('woff2'); font-weight: 200 1000; font-display: swap; }
+
+:root {
+  --bg: #f5efe1;
+  --bg2: #efe6d0;
+  --paper: #fffbf1;
+  --ink: #1f1a12;
+  --ink2: #5b5143;
+  --ink3: #8c8170;
+  --line: #e2d6bb;
+  --primary: #0f5b46;
+  --primary-2: #137a5e;
+  --primary-soft: #dcefe6;
+  --gold: #b08a3e;
+  --gold-soft: #f3e6c6;
+  --danger: #b4232a;
+  --shadow: 0 1px 2px rgba(60, 40, 10, .06), 0 8px 24px rgba(60, 40, 10, .08);
+  --radius: 16px;
+  --quran-size: 34px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12110d; --bg2: #1a1813; --paper: #1d1b16; --ink: #f1e9d6; --ink2: #c3b8a1; --ink3: #8f8571;
+    --line: #3a352a; --primary: #4fc79c; --primary-2: #6bd8b0; --primary-soft: #173a2f;
+    --gold: #d6b06a; --gold-soft: #3a3020; --danger: #f06d72; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12110d; --bg2: #1a1813; --paper: #1d1b16; --ink: #f1e9d6; --ink2: #c3b8a1; --ink3: #8f8571;
+  --line: #3a352a; --primary: #4fc79c; --primary-2: #6bd8b0; --primary-soft: #173a2f;
+  --gold: #d6b06a; --gold-soft: #3a3020; --danger: #f06d72; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: 'Cairo', system-ui, sans-serif;
+  background: var(--bg);
+  background-image: radial-gradient(circle at 20% 0%, var(--gold-soft) 0, transparent 40%);
+  background-attachment: fixed;
+  color: var(--ink);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+a { color: inherit; text-decoration: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.q { font-family: 'AmiriQuran', 'Amiri', serif; font-weight: normal; }
+
+/* ───────── الشريط العلوي ───────── */
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px clamp(16px, 4vw, 40px);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand strong { display: block; font-size: 20px; line-height: 1.1; }
+.brand small { color: var(--ink3); font-size: 12px; }
+.brand-mark { position: relative; width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
+.brand-mark svg { position: absolute; inset: 0; fill: var(--primary); animation: spin 40s linear infinite; }
+.brand-mark b { position: relative; color: #fff; font-family: 'AmiriTitle', serif; font-size: 20px; margin-top: -4px; }
+:root[data-theme="dark"] .brand-mark b { color: #0b1a14; }
+.mainnav { display: flex; align-items: center; gap: 4px; }
+.mainnav a { padding: 6px 14px; border-radius: 999px; color: var(--ink2); font-weight: 600; font-size: 15px; }
+.mainnav a.active { background: var(--primary); color: var(--paper); }
+.icon-btn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; }
+.icon-btn svg { width: 18px; height: 18px; fill: var(--ink2); }
+
+main { max-width: 1240px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 40px) 80px; }
+
+/* ───────── عناصر عامة ───────── */
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.pad { padding: 20px; }
+h1, h2, h3 { line-height: 1.35; margin: 0 0 8px; }
+.muted { color: var(--ink3); }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--paper);
+  padding: 7px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; transition: .2s;
+}
+.btn:hover { border-color: var(--primary); color: var(--primary); }
+.btn.primary { background: var(--primary); color: var(--paper); border-color: var(--primary); }
+.btn.primary:hover { background: var(--primary-2); color: var(--paper); }
+.btn.small { padding: 4px 12px; font-size: 13px; }
+.btn svg { width: 16px; height: 16px; fill: currentColor; }
+.section-title { display: flex; align-items: center; gap: 10px; margin: 32px 0 14px; font-size: 20px; }
+.section-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(to left, var(--line), transparent); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 12px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); white-space: nowrap;
+}
+.chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+button.chip { cursor: pointer; }
+button.chip.on { background: var(--c); color: #fff; }
+button.chip.on::before { background: #fff; }
+
+/* ───────── الصفحة الرئيسية ───────── */
+.hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; align-items: stretch; }
+.hero-main { padding: 28px; position: relative; overflow: hidden; }
+.hero-main h1 { font-family: 'AmiriTitle', serif; font-size: clamp(30px, 4vw, 44px); color: var(--primary); }
+.hero-main p { color: var(--ink2); max-width: 52ch; }
+.hero-main .pattern { position: absolute; inset-inline-start: -60px; bottom: -60px; width: 240px; opacity: .08; fill: var(--primary); animation: spin 90s linear infinite; }
+.hero-ayah { font-size: 30px; color: var(--gold); margin: 6px 0 14px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 20px; align-content: center; }
+.stats .continue { justify-self: center; }
+.stat { text-align: center; padding: 12px 6px; border-radius: 12px; background: var(--bg2); }
+.stat b { display: block; font-size: 30px; color: var(--primary); line-height: 1.2; }
+.stat span { font-size: 13px; color: var(--ink2); }
+.stats .continue { grid-column: 1 / -1; justify-content: center; }
+.method { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.method .step { padding: 16px; text-align: center; }
+.method .num { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--gold-soft); color: var(--gold); font-weight: 800; margin-bottom: 6px; }
+.method h3 { font-size: 16px; }
+.method p { font-size: 13px; color: var(--ink2); margin: 0; }
+
+.journey { position: relative; display: grid; gap: 14px; padding: 6px 0; }
+.journey::before {
+  content: ''; position: absolute; top: 20px; bottom: 20px; inset-inline-start: 31px; width: 3px;
+  background: repeating-linear-gradient(to bottom, var(--gold) 0 8px, transparent 8px 16px); opacity: .6;
+}
+.jnode { position: relative; display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 14px 18px 14px 14px; transition: transform .2s, border-color .2s; }
+a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
+.jbadge { position: relative; width: 64px; height: 64px; display: grid; place-items: center; }
+.jbadge svg { position: absolute; inset: 0; fill: var(--paper); stroke: var(--gold); stroke-width: 1.5; }
+.jbadge b { position: relative; font-size: 18px; color: var(--gold); }
+.jnode.done .jbadge svg { fill: var(--primary); stroke: var(--primary); }
+.jnode.done .jbadge b { color: var(--paper); }
+.jnode.learning .jbadge svg { fill: var(--gold-soft); animation: spin 30s linear infinite; }
+.jnode h3 { font-family: 'AmiriTitle', serif; font-size: 24px; margin: 0; }
+.jnode .meta { color: var(--ink3); font-size: 13px; }
+.jnode .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.jnode.locked { opacity: .5; box-shadow: none; }
+.status-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--bg2); color: var(--ink3); white-space: nowrap; }
+.status-pill.learning { background: var(--gold-soft); color: var(--gold); }
+.status-pill.done { background: var(--primary-soft); color: var(--primary); }
+
+/* ───────── صفحة السورة ───────── */
+.surah-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+.crumbs { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.crumbs .nav-surah { display: flex; gap: 8px; }
+
+.mushaf { padding: 18px clamp(12px, 3vw, 28px) 28px; position: relative; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.seg { display: inline-flex; background: var(--bg2); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.seg button.on { background: var(--paper); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.tool-group { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink3); }
+
+.surah-frame {
+  position: relative; display: grid; grid-template-columns: 70px 1fr 70px; align-items: center; gap: 8px;
+  padding: 10px; border: 2px solid var(--ink2); border-radius: 6px; outline: 1px solid var(--ink2); outline-offset: 3px;
+  background-color: var(--paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='none' stroke='%23c98f7a' stroke-width='1' opacity='.75'%3E%3Cpath d='M14 2l3.5 8.5L26 14l-8.5 3.5L14 26l-3.5-8.5L2 14l8.5-3.5z'/%3E%3Ccircle cx='14' cy='14' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  margin: 8px 4px 6px;
+}
+.surah-frame .title {
+  font-family: 'AmiriTitle', serif; font-size: clamp(26px, 4vw, 36px); text-align: center; background: var(--paper);
+  border: 2px solid var(--ink2); border-radius: 999px; padding: 0 20px; line-height: 1.7; margin: 0 auto; min-width: 60%;
+}
+.medal { position: relative; width: 58px; height: 58px; display: grid; place-items: center; margin: auto; text-align: center; }
+.medal svg { position: absolute; inset: 0; fill: var(--paper); stroke: var(--ink2); stroke-width: 1.4; }
+.medal span { position: relative; font-size: 9px; line-height: 1.1; color: var(--ink3); }
+.medal b { display: block; font-size: 15px; color: var(--ink); }
+.basmala { text-align: center; font-size: calc(var(--quran-size) * .9); margin: 6px 0 2px; color: var(--ink); }
+
+.quran {
+  font-size: var(--quran-size); line-height: 2.35; text-align: justify; text-align-last: center; color: var(--ink);
+  padding: 4px 2px; word-spacing: 2px; transition: color .3s;
+}
+.quran .ayah { transition: background .3s; border-radius: 10px; }
+.quran .t { color: var(--c); transition: color .3s, background-color .3s; border-radius: 6px; cursor: pointer; }
+.quran .t.plain { color: inherit; cursor: auto; }
+.quran.spot { color: color-mix(in srgb, var(--ink) 28%, transparent); }
+.quran.spot .t { color: color-mix(in srgb, var(--ink) 28%, transparent); }
+.quran.spot .t.lit { color: var(--c); animation: glow 1.6s ease-in-out infinite; }
+.quran .t.current { color: var(--c); text-shadow: 0 0 1px var(--c), 0 0 18px var(--c); animation: none !important; }
+.quran .t.flash { animation: flash .9s ease-out 2; }
+.quran .t.silah-alt { color: var(--c); }
+.amark {
+  display: inline-grid; place-items: center; width: 2.2em; height: 2.2em; vertical-align: .1em; margin: 0 .2em;
+  position: relative; font-family: 'Cairo', sans-serif; font-size: .46em; font-weight: 800; color: var(--ink); line-height: 1;
+}
+.amark svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--paper); stroke: var(--ink2); stroke-width: 1.6; }
+.amark svg .in { fill: none; stroke: var(--danger); stroke-width: 2; opacity: .7; }
+.amark i { position: relative; font-style: normal; line-height: 1; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.legend .lbl { font-size: 13px; color: var(--ink3); margin-inline-end: 4px; align-self: center; }
+
+.stepper { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--c) 10%, var(--paper)); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.stepper .info { flex: 1; min-width: 200px; font-size: 14px; }
+.stepper .info .w { font-family: 'AmiriQuran', serif; font-size: 22px; color: var(--c); }
+.stepper[hidden] { display: none; }
+
+/* مشغّل التلاوة */
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); }
+.player .seg button { font-size: 14px; padding: 4px 11px; }
+.pl-status { flex: 1; min-width: 140px; font-size: 13px; color: var(--ink2); }
+.pl-status .echo { color: var(--gold); animation: glowtext 1.2s ease-in-out infinite; }
+.pl-more { width: 100%; font-size: 13px; }
+.pl-more summary { cursor: pointer; color: var(--ink3); font-weight: 600; width: max-content; }
+.pl-grid { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 8px; }
+.pl-grid > * { display: flex; align-items: center; gap: 8px; }
+.pl-grid select { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; background: var(--paper); }
+.pl-src { margin-top: 6px; font-size: 12px; }
+.quran .ayah.playing, .basmala.playing { background: color-mix(in srgb, var(--gold) 20%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.basmala { cursor: pointer; border-radius: 12px; transition: background .3s; }
+.amark { cursor: pointer; }
+.amark:hover svg, .amark.playing svg { fill: var(--gold-soft); stroke: var(--gold); }
+.amark.playing { animation: pop .4s; }
+@keyframes glowtext { 50% { opacity: .55; } }
+
+/* تحديد توقيت الكلمات */
+.mark-opts { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; font-size: 14px; margin-bottom: 12px; }
+.mark-opts > * { display: flex; align-items: center; gap: 8px; }
+.mark-opts select { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; background: var(--paper); }
+.mark-ayat { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.mark-ayat button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-weight: 700; }
+.mark-ayat button.ok { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.mark-ayat button.cur { box-shadow: 0 0 0 3px var(--gold); }
+.mark-ayah { font-size: calc(var(--quran-size) * 1.15); line-height: 2.6; text-align: center; padding: 14px 8px; border-radius: 14px; background: var(--bg); min-height: 120px; }
+.mw { display: inline-flex; flex-direction: column; align-items: center; padding: 0 6px; border-radius: 12px; transition: background .15s, color .15s; line-height: 1.9; vertical-align: top; }
+.mw small { font-family: 'Cairo', sans-serif; font-size: 12px; color: var(--primary); line-height: 1; margin-top: -4px; }
+.mw.done { color: var(--primary); }
+.mw.next { background: var(--gold-soft); box-shadow: 0 0 0 2px var(--gold); }
+.mw.now { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary); }
+.mark-status { min-height: 28px; margin: 10px 0; font-size: 14px; text-align: center; }
+.mark-status .okt { color: var(--primary); } .mark-status .warn { color: var(--danger); }
+.mark-ctrls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.mark-tap { font-size: 17px; padding: 10px 28px; background: var(--gold); color: #fff; border-color: var(--gold); }
+.mark-tap:disabled, .mark-ctrls .btn:disabled { opacity: .45; cursor: not-allowed; }
+.mark-tap kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.25); padding: 1px 6px; border-radius: 6px; }
+@media (max-width: 600px) { .mark-tap { width: 100%; padding: 16px; } }
+
+/* لوحة الدرس */
+.side { display: grid; gap: 16px; position: sticky; top: 78px; max-height: calc(100vh - 92px); overflow: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.lesson-head { padding: 16px 18px; }
+.lesson-head h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.tip { margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--gold-soft); color: var(--ink); font-size: 14px; border-inline-start: 4px solid var(--gold); }
+.tip b { color: var(--gold); }
+.qalun-notes { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.qalun-notes li { font-size: 13px; padding: 8px 12px; border-radius: 10px; background: var(--bg2); }
+.qalun-notes li::before { content: 'قالون'; font-size: 11px; font-weight: 800; color: #fff; background: #4f46e5; padding: 1px 8px; border-radius: 999px; margin-inline-end: 8px; }
+.status-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+
+.rule-card { overflow: hidden; border-top: 4px solid var(--c); }
+.rule-card .rc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px 4px; }
+.rule-card h3 { font-size: 18px; color: var(--c); margin: 0; }
+.rule-card .body { padding: 4px 18px 18px; font-size: 14px; }
+.rule-card .short { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.rule-card ul { margin: 8px 0; padding-inline-start: 20px; }
+.rule-card li { margin: 4px 0; }
+.rule-card .later { font-size: 13px; color: var(--ink3); border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 8px; }
+.rule-card .later b { color: var(--ink2); }
+.letters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.letters span { min-width: 38px; height: 38px; padding: 0 8px; display: grid; place-items: center; border-radius: 10px; font-family: 'AmiriQuran', serif; font-size: 22px; background: color-mix(in srgb, var(--c) 12%, var(--paper)); color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); animation: pop .4s backwards; }
+.letters span.txt { font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 700; }
+.mnemonic { font-family: 'AmiriQuran', serif; font-size: 20px; color: var(--c); text-align: center; padding: 4px; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.examples button { font-family: 'AmiriQuran', serif; font-size: 20px; border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 0 10px; line-height: 1.9; }
+.examples button:hover { border-color: var(--c); color: var(--c); }
+.examples small { font-family: 'Cairo', sans-serif; font-size: 11px; color: var(--ink3); margin-inline-start: 4px; }
+
+/* ───────── الرسوم المتحركة للأحكام ───────── */
+.visual {
+  position: relative; margin: 4px 18px 8px; border-radius: 14px; min-height: 170px; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 14%, var(--paper)), var(--paper) 70%);
+  border: 1px solid color-mix(in srgb, var(--c) 22%, transparent); overflow: hidden; padding: 16px 10px 12px;
+}
+.visual .stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; direction: rtl; }
+.visual .caption { font-size: 13px; color: var(--ink2); text-align: center; margin-top: 8px; min-height: 22px; }
+.visual .controls { display: flex; gap: 6px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+.tile {
+  position: relative; width: 74px; height: 74px; border-radius: 18px; display: grid; place-items: center; font-family: 'AmiriQuran', serif;
+  font-size: 46px; line-height: 1; padding-bottom: 8px; background: var(--paper); border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--ink);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--c) 18%, transparent);
+}
+.tile.hl { color: var(--c); }
+.bigword { font-family: 'AmiriQuran', serif; font-size: 54px; line-height: 1.8; }
+.bigword .t { color: var(--c); }
+
+/* غنة: أمواج */
+.waves { position: absolute; inset: 0; pointer-events: none; }
+.waves i { position: absolute; top: 50%; left: 50%; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; border: 2px solid var(--c); opacity: 0; }
+.play .waves i { animation: ripple 1.8s ease-out infinite; }
+.play .waves i:nth-child(2) { animation-delay: .6s; }
+.play .waves i:nth-child(3) { animation-delay: 1.2s; }
+.nose { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 34px; fill: none; stroke: var(--c); stroke-width: 2; opacity: .8; }
+
+/* العدّاد بالحركات */
+.beats { display: flex; gap: 8px; justify-content: center; margin-top: 10px; direction: rtl; }
+.beats i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--c); transition: background .15s, transform .15s; }
+.beats i.on { background: var(--c); transform: scale(1.2); }
+.beats-label { font-size: 12px; color: var(--ink3); text-align: center; }
+
+/* قلقلة */
+.play .tile.bounce { animation: qalqala 1.2s cubic-bezier(.3,1.6,.5,1) infinite; }
+.tile.bounce::after { content: ''; position: absolute; inset: -6px; border-radius: 22px; border: 2px solid var(--c); opacity: 0; }
+.play .tile.bounce::after { animation: echo 1.2s ease-out infinite; }
+
+/* إدغام: دمج */
+.merge-a, .merge-b { transition: transform .8s cubic-bezier(.6,0,.3,1), opacity .8s, color .4s; }
+.stage.merged .merge-a { transform: translateX(-63px) scale(.6); opacity: 0; }
+.stage.merged .merge-b { transform: translateX(63px); color: var(--c); }
+.merge-b .res { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 8px; opacity: 0; transition: opacity .5s .5s; }
+.merge-b .orig { transition: opacity .4s .4s; }
+.stage.merged .merge-b .res { opacity: 1; }
+.stage.merged .merge-b .orig { opacity: 0; }
+.plus { font-size: 26px; color: var(--ink3); transition: opacity .4s; }
+.stage.merged .plus { opacity: 0; }
+
+/* إخفاء */
+.hide-a { transition: opacity .8s, filter .8s, border-style .3s; }
+.stage.hidden .hide-a { opacity: .28; filter: blur(2px); border-style: dashed; }
+
+/* إظهار */
+.clear-a { transition: transform .4s; }
+.stage.shown .clear-a { animation: clearpulse 1s ease-in-out infinite; }
+.gap-mark { width: 30px; height: 4px; border-radius: 4px; background: var(--c); opacity: .5; }
+
+/* شمسية وقمرية */
+.sm-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.sm-box { text-align: center; padding: 6px; border-radius: 12px; }
+.sm-box.act { background: color-mix(in srgb, var(--c) 10%, transparent); }
+.sm-box svg { width: 40px; height: 40px; }
+.sm-box .bigword { font-size: 40px; }
+.sm-box .lam { transition: color .6s; }
+.sm-box.sun.play .lam { animation: fadeLam 2.4s ease-in-out infinite; }
+.sm-box.moon.play .lam { animation: glowLam 2.4s ease-in-out infinite; }
+.sun-ico { fill: #f59e0b; animation: spin 12s linear infinite; transform-origin: center; }
+.moon-ico { fill: #94a3b8; }
+.sm-box small { display: block; font-size: 12px; color: var(--ink3); }
+
+/* المد */
+.stretch-word { font-family: 'AmiriQuran', serif; font-size: 44px; line-height: 1.7; display: flex; gap: 14px; align-items: center; }
+.stretch-word .split { width: 2px; height: 40px; background: var(--ink3); opacity: .4; }
+.bar { position: relative; width: min(280px, 80%); height: 14px; border-radius: 99px; background: color-mix(in srgb, var(--c) 14%, var(--bg2)); margin: 6px auto 0; overflow: hidden; }
+.bar b { position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 0; background: var(--c); border-radius: 99px; transition: width .2s linear; }
+
+/* التسهيل */
+.morph { position: relative; width: 120px; height: 100px; font-family: 'AmiriQuran', serif; font-size: 64px; }
+.morph span { position: absolute; inset: 0; display: grid; place-items: center; }
+.morph .h { animation: m1 3s ease-in-out infinite; }
+.morph .a { animation: m2 3s ease-in-out infinite; color: var(--c); }
+.scale { position: relative; width: 220px; height: 30px; margin: 4px auto 0; }
+.scale::before { content: ''; position: absolute; top: 14px; left: 0; right: 0; height: 2px; background: var(--line); }
+.scale span { position: absolute; top: 0; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.scale .s1 { right: 0; } .scale .s2 { left: 0; }
+.scale i { position: absolute; top: 8px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent); }
+
+/* الصلة */
+.silah-word { font-family: 'AmiriQuran', serif; font-size: 56px; line-height: 1.8; }
+.silah-word .w { display: inline-block; color: var(--c); transition: opacity .5s, transform .5s; }
+.silah-word .w.off { opacity: 0; transform: translateY(-14px); }
+
+/* ───────── الملاحظات ───────── */
+.notes-card { padding: 16px 18px; }
+.notes-card h3 { font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.note-form { display: grid; gap: 8px; margin-top: 8px; }
+.note-form textarea { width: 100%; min-height: 76px; resize: vertical; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--bg); line-height: 1.6; }
+.note-form textarea:focus, .note-form select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.note-form .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.note-form select { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: var(--paper); font-size: 13px; }
+.note-list { display: grid; gap: 8px; margin-top: 12px; }
+.note { position: relative; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 14px; animation: pop .3s; }
+.note.mistake { border-inline-start: 4px solid var(--danger); }
+.note.question { border-inline-start: 4px solid #4f46e5; }
+.note.note-t { border-inline-start: 4px solid var(--gold); }
+.note.fixed { opacity: .6; }
+.note.fixed .ntext { text-decoration: line-through; text-decoration-color: var(--ink3); }
+.note .nmeta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--ink3); margin-bottom: 4px; }
+.note .ntext { white-space: pre-wrap; }
+.note .nact { display: flex; gap: 6px; margin-top: 6px; }
+.note .nact button { border: 0; background: transparent; color: var(--ink3); font-size: 12px; padding: 2px 6px; border-radius: 6px; }
+.note .nact button:hover { background: var(--bg2); color: var(--ink); }
+.type-badge { font-weight: 800; padding: 0 8px; border-radius: 999px; color: #fff; font-size: 11px; }
+.type-badge.mistake { background: var(--danger); }
+.type-badge.question { background: #4f46e5; }
+.type-badge.note-t { background: var(--gold); }
+.empty { text-align: center; color: var(--ink3); font-size: 13px; padding: 10px; }
+
+/* محرر أحكام الدرس */
+.editor { display: grid; gap: 6px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--bg2); }
+.editor label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.editor .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+
+/* ───────── مكتبة الأحكام ───────── */
+.rules-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.rule-tile { padding: 16px; border-top: 4px solid var(--c); display: grid; gap: 6px; transition: transform .2s; }
+.rule-tile:hover { transform: translateY(-3px); }
+.rule-tile h3 { color: var(--c); font-size: 18px; margin: 0; }
+.rule-tile p { margin: 0; font-size: 13px; color: var(--ink2); }
+.rule-tile .where { font-size: 12px; color: var(--ink3); }
+.rule-tile .where b { color: var(--primary); }
+.rule-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.rule-detail .visual { margin: 0; min-height: 260px; }
+
+/* الملاحظات العامة */
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+.notes-group h3 { font-family: 'AmiriTitle', serif; font-size: 22px; margin: 18px 0 8px; }
+.backup { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px 18px; margin-top: 24px; }
+.backup p { margin: 0; flex: 1; min-width: 220px; font-size: 13px; color: var(--ink2); }
+
+/* النافذة المنبثقة والإشعار */
+.popover {
+  position: fixed; z-index: 50; max-width: 300px; padding: 12px 14px; border-radius: 14px; background: var(--paper);
+  border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 14px; animation: pop .2s;
+}
+.popover h4 { margin: 0 0 4px; color: var(--c); font-size: 16px; }
+.popover p { margin: 0 0 8px; color: var(--ink2); }
+.popover .rows { display: grid; gap: 8px; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--paper); padding: 8px 18px; border-radius: 999px; font-size: 14px; animation: pop .25s; }
+
+/* ───────── الحركات ───────── */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pop { from { opacity: 0; transform: scale(.9); } }
+@keyframes glow { 50% { text-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent); } }
+
+@keyframes ripple { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes qalqala { 0%, 55%, 100% { transform: translateY(0); } 62% { transform: translateY(-14px) rotate(-3deg); } 70% { transform: translateY(0) rotate(2deg); } 76% { transform: translateY(-5px); } 82% { transform: translateY(0); } }
+@keyframes echo { 0%, 60% { opacity: 0; transform: scale(1); } 66% { opacity: .8; } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes clearpulse { 50% { transform: scale(1.08); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 22%, transparent); } }
+@keyframes fadeLam { 0%, 20% { color: var(--ink); } 50%, 80% { color: color-mix(in srgb, var(--ink) 12%, transparent); } 100% { color: var(--ink); } }
+@keyframes glowLam { 0%, 20% { color: var(--ink); } 50%, 80% { color: var(--c); } 100% { color: var(--ink); } }
+@keyframes m1 { 0%, 20% { opacity: 1; } 45%, 75% { opacity: .35; } 100% { opacity: 1; } }
+@keyframes m2 { 0%, 20% { opacity: 0; } 45%, 75% { opacity: .65; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ───────── الشاشات الصغيرة ───────── */
+@media (max-width: 980px) {
+  .surah-layout, .rule-detail, .hero { grid-template-columns: 1fr; }
+  .side { position: static; max-height: none; overflow: visible; }
+  .method { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 600px) {
+  :root { --quran-size: 27px; }
+  .brand small { display: none; }
+  .mainnav a { padding: 6px 10px; font-size: 14px; }
+  .surah-frame { grid-template-columns: 48px 1fr 48px; padding: 6px; }
+  .medal { width: 46px; height: 46px; }
+  .medal b { font-size: 12px; }
+  .jnode { grid-template-columns: 52px 1fr; }
+  .jnode .status-pill { grid-column: 2; justify-self: start; }
+  .jbadge { width: 52px; height: 52px; }
+  .journey::before { inset-inline-start: 25px; }
+  .editor .grid { grid-template-columns: 1fr; }
+}

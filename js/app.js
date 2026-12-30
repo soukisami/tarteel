@@ -1,0 +1,931 @@
+(() => {
+  'use strict';
+  const RULES = window.RULES, SURAHS = window.SURAHS, GROUPS = window.RULE_GROUPS;
+  const RULE_IDS = Object.keys(RULES);
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const app = $('#app');
+
+  /* ───────────── الحفظ المحلي ───────────── */
+  const KEY = 'tarteel.v1';
+  const defaults = () => ({ surahs: {}, words: {}, settings: { mode: 'lesson', wajh: 'iskan', size: null, theme: null, reciter: null, speed: 1, repeat: 1, echo: false } });
+  let state = defaults();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { const s = JSON.parse(raw); state = { ...defaults(), ...s, settings: { ...defaults().settings, ...(s.settings || {}) } }; }
+  } catch (e) { /* يعمل بدون حفظ */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('تعذّر الحفظ في هذا المتصفح'); } };
+  const sState = n => (state.surahs[n] ||= { status: 'new', notes: [] });
+
+  /* ───────────── مساعدات الدروس ───────────── */
+  const bySurah = n => SURAHS.find(s => s.n === +n);
+  const focusOf = s => (state.surahs[s.n] && state.surahs[s.n].focus) || s.focus;
+  const indexOf = s => SURAHS.indexOf(s);
+  function learnedBefore(s) {
+    const set = new Set();
+    SURAHS.slice(0, indexOf(s)).forEach(p => focusOf(p).forEach(r => set.add(r)));
+    focusOf(s).forEach(r => set.delete(r));
+    return [...set];
+  }
+  function firstTaught(ruleId) { return SURAHS.find(s => focusOf(s).includes(ruleId)); }
+  const statusName = { new: 'لم تبدأ', learning: 'قيد التعلّم', done: 'أُتقنت' };
+
+  /* ───────────── تحليل نص الآية ───────────── */
+  const TAG = /\{([a-z+]+):([^}|]*)(?:\|([^}]*))?\}/g;
+  function parseAyah(src) {
+    const segs = []; let last = 0, m;
+    TAG.lastIndex = 0;
+    while ((m = TAG.exec(src))) {
+      if (m.index > last) segs.push({ text: src.slice(last, m.index), rules: [] });
+      segs.push({ text: m[2], alt: m[3], rules: m[1].split('+') });
+      last = TAG.lastIndex;
+    }
+    if (last < src.length) segs.push({ text: src.slice(last), rules: [] });
+    return segs;
+  }
+  const parsed = new Map();
+  function getParsed(s) {
+    if (!parsed.has(s.n)) parsed.set(s.n, s.ayat.map(parseAyah));
+    return parsed.get(s.n);
+  }
+  // يرجع الأجزاء حسب الوجه المختار (إسكان/صلة) مع الكلمة التي يقع فيها كل جزء
+  function segsFor(s, wajh) {
+    return getParsed(s).map(ayah => {
+      let plain = '';
+      const out = ayah.map(seg => {
+        let text = seg.text, rules = seg.rules;
+        if (rules.includes('sl') && wajh === 'silah') { text = seg.alt || text; rules = ['sl']; }
+        const start = plain.length; plain += text;
+        return { text, rules, start, end: plain.length };
+      });
+      out.forEach(o => {
+        if (!o.rules.length) return;
+        const a = plain.lastIndexOf(' ', o.start - 1) + 1;
+        let b = plain.indexOf(' ', o.end); if (b < 0) b = plain.length;
+        o.word = plain.slice(a, b).trim();
+      });
+      return out;
+    });
+  }
+
+  function visibleRules(s, mode) {
+    const focus = focusOf(s);
+    if (mode === 'lesson') return focus;
+    if (mode === 'review') return [...focus, ...learnedBefore(s)];
+    if (mode === 'all') return [...focus, ...RULE_IDS.filter(r => !focus.includes(r))];
+    return [];
+  }
+  function rulesInSurah(s) {
+    const count = {};
+    segsFor(s, state.settings.wajh).flat().forEach(o => o.rules.forEach(r => { count[r] = (count[r] || 0) + 1; }));
+    return count;
+  }
+
+  /* ───────────── الصوت (مقدار الحركات تقريبي) ───────────── */
+  const HARAKA = 480; // مدة الحركة بالمللي ثانية (تقريبية)
+  let actx = null;
+  function audio() { try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; } catch (e) { return null; } }
+  function hum(ms, nasal = true) {
+    const c = audio(); if (!c) return;
+    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = nasal ? 'sawtooth' : 'triangle'; o.frequency.value = nasal ? 150 : 220;
+    f.type = 'lowpass'; f.frequency.value = nasal ? 520 : 1200;
+    const t = c.currentTime;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.18, t + .05);
+    g.gain.setValueAtTime(.18, t + ms / 1000 - .08); g.gain.linearRampToValueAtTime(0, t + ms / 1000);
+    o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + ms / 1000 + .05);
+  }
+  function tick() {
+    const c = audio(); if (!c) return;
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.frequency.value = 880; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .08);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + .1);
+  }
+
+  /* ───────────── مؤقتات الرسوم (تُنظَّف عند تغيير الصفحة) ───────────── */
+  const intervals = new Set(), timeouts = new Set();
+  const every = (fn, ms) => { const id = setInterval(fn, ms); intervals.add(id); return id; };
+  const later = (fn, ms) => { const id = setTimeout(() => { timeouts.delete(id); fn(); }, ms); timeouts.add(id); return id; };
+  const clearTimers = () => { intervals.forEach(clearInterval); timeouts.forEach(clearTimeout); intervals.clear(); timeouts.clear(); };
+
+  /* ───────────── رسومات SVG صغيرة ───────────── */
+  const STAR = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 3l7.7 11.5 13.6-2.6-2.6 13.6L62 33l-11.3 7.6 2.6 13.6-13.6-2.6L32 63l-7.7-11.4-13.6 2.6 2.6-13.6L2 33l11.3-7.5-2.6-13.6 13.6 2.6z"/></svg>';
+  const AYAH_MARK = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2l4.6 6.2 7.6-1.4-1.4 7.6L37 20l-6.2 4.6 1.4 7.6-7.6-1.4L20 37l-4.6-6.2-7.6 1.4 1.4-7.6L3 20l6.2-4.6-1.4-7.6 7.6 1.4z"/><circle class="in" cx="20" cy="19.5" r="11"/></svg>';
+  const SUN = '<svg viewBox="0 0 40 40"><g class="sun-ico"><circle cx="20" cy="20" r="8"/>' + [...Array(8)].map((_, i) => `<rect x="19" y="2" width="2" height="7" rx="1" transform="rotate(${i * 45} 20 20)"/>`).join('') + '</g></svg>';
+  const MOON = '<svg viewBox="0 0 40 40"><path class="moon-ico" d="M26 6a14 14 0 1 0 8 22A12 12 0 0 1 26 6z"/></svg>';
+  const NOSE = '<svg class="nose" viewBox="0 0 40 30"><path d="M20 2c-2 8-8 14-8 20a4 4 0 0 0 8 0a4 4 0 0 0 8 0c0-6-6-12-8-20"/></svg>';
+
+  /* ───────────── الرسوم المتحركة لكل حكم ───────────── */
+  const beatsHTML = n => `<div class="beats">${'<i></i>'.repeat(n)}</div><div class="beats-label">${AR(n)} ${n === 2 ? 'حركتان' : 'حركات'}</div>`;
+  // sound: null (صامت) | 'hum' (غنة) | 'tone' (مد)
+  function runBeats(el, n, sound) {
+    const dots = $$('.beats i', el);
+    dots.forEach(d => d.classList.remove('on'));
+    const bar = $('.bar b', el);
+    if (bar) { bar.style.transition = 'none'; bar.style.width = '0'; void bar.offsetWidth; bar.style.transition = `width ${n * HARAKA}ms linear`; bar.style.width = '100%'; }
+    if (sound) hum(n * HARAKA, sound === 'hum');
+    for (let i = 0; i < n; i++) later(() => { if (dots[i]) dots[i].classList.add('on'); if (sound) tick(); }, i * HARAKA + 40);
+  }
+
+  function visualHTML(id) {
+    const r = RULES[id], a = r.anim;
+    let stage = '', extra = '';
+    switch (a.type) {
+      case 'nasal':
+        stage = `<div class="stage">${NOSE}<div class="waves"><i></i><i></i><i></i></div><div class="tile hl">${a.letter}</div></div>`;
+        extra = beatsHTML(a.counts) + `<div class="controls"><button class="btn small" data-act="hum">${playIco}اسمع مقدار الغنة</button></div>`;
+        return wrap(stage, 'صوتٌ يخرج من الخيشوم — حركتان', extra);
+      case 'bounce':
+        stage = `<div class="stage" style="gap:8px">${a.letters.map((l, i) => `<div class="tile bounce" data-i="${i}" style="width:54px;height:54px;font-size:32px;border-radius:14px">${l}ْ</div>`).join('')}</div>`;
+        return wrap(stage, '', `<div class="mnemonic">${a.mnemonic}</div>`);
+      case 'merge':
+        stage = `<div class="stage">${a.ghunna ? '<div class="waves"><i></i><i></i><i></i></div>' : ''}<div class="tile merge-a">${a.from}</div><span class="plus">+</span><div class="tile merge-b"><span class="orig">${a.to}</span><span class="res">${a.result}</span></div></div>`;
+        return wrap(stage, '', a.ghunna ? beatsHTML(2) : '');
+      case 'hide':
+        stage = `<div class="stage"><div class="waves"><i></i><i></i><i></i></div><div class="tile hide-a hl">${a.from}</div><div class="tile">${a.to}</div></div>`;
+        return wrap(stage, '', beatsHTML(2));
+      case 'clear':
+        stage = `<div class="stage"><div class="tile clear-a hl">${a.from}</div><span class="gap-mark"></span><div class="tile">${a.to}</div></div>`;
+        return wrap(stage, '', '');
+      case 'sunmoon':
+        return `<div class="visual" data-rule="${id}" style="--c:${r.color}"><div class="sm-wrap">
+          <div class="sm-box sun play ${a.sun ? 'act' : ''}">${SUN}<div class="bigword">ٱ<span class="lam">ل</span>شَّمْسُ</div><small>شمسية: اللام لا تُنطق</small></div>
+          <div class="sm-box moon play ${!a.sun ? 'act' : ''}" style="--c:${RULES.qm.color}">${MOON}<div class="bigword">ٱ<span class="lam">لْ</span>قَمَرُ</div><small>قمرية: اللام واضحة</small></div>
+        </div></div>`;
+      case 'stretch':
+        stage = `<div class="stretch-word">${a.words.map((w, i) => (i && a.split ? '<span class="split"></span>' : '') + `<span>${w}</span>`).join('')}</div>`;
+        extra = `<div class="bar"><b></b></div>${beatsHTML(a.counts[0])}<div class="controls">${a.counts.map((c, i) => `<button class="btn small ${i ? '' : 'primary'}" data-count="${c}">${playIco}${AR(c)} ${c === 2 ? 'حركتان' : 'حركات'}</button>`).join('')}</div>`;
+        return wrap(stage, a.split ? 'كلمتان: المدّ في الأولى والهمزة في الثانية' : '', extra);
+      case 'morph':
+        stage = `<div class="stage" style="flex-direction:column;gap:0"><div class="morph"><span class="h">أ</span><span class="a">ا</span></div><div class="scale"><span class="s1">همزة</span><span class="s2">ألف</span><i></i></div></div>`;
+        return wrap(stage, 'أَرَءَيْتَ ← الهمزة الثانية بين بين', '');
+      case 'silah':
+        stage = `<div class="stage"><div class="silah-word"><span data-silah>عَلَيْهِمْ</span> طَيْرًا</div></div>`;
+        return wrap(stage, '', `<div class="controls"><button class="btn small primary" data-wajh="iskan">الإسكان</button><button class="btn small" data-wajh="silah">الصلة</button></div>`);
+    }
+    return '';
+    function wrap(st, cap, ex) { return `<div class="visual play" data-rule="${id}" style="--c:${r.color}"><div>${st}<div class="caption">${cap}</div>${ex}</div></div>`; }
+  }
+  const playIco = '<svg viewBox="0 0 24 24"><path d="M17 5v14L6 12z"/></svg>';
+
+  function initVisuals(root) {
+    $$('.visual', root).forEach(el => {
+      const id = el.dataset.rule, r = RULES[id], a = r.anim, cap = $('.caption', el);
+      if (a.type === 'nasal') {
+        $('[data-act="hum"]', el).onclick = () => runBeats(el, a.counts, 'hum');
+        every(() => runBeats(el, a.counts, null), 3200); runBeats(el, a.counts, null);
+      }
+      if (a.type === 'bounce') {
+        const tiles = $$('.tile', el); let i = 0;
+        const step = () => { tiles.forEach((t, k) => t.style.animation = k === i ? '' : 'none'); cap.textContent = `«${a.letters[i]}» ساكنة: نبرة واهتزاز`; i = (i + 1) % tiles.length; };
+        step(); every(step, 1200);
+      }
+      if (a.type === 'merge') {
+        const st = $('.stage', el); let on = false;
+        const step = () => {
+          on = !on; st.classList.toggle('merged', on);
+          cap.textContent = on ? `«${a.from}» دخلت في «${a.to}» ← «${a.result}» ${a.ghunna ? 'مع غنة' : 'بلا غنة'}` : `«${a.from}» + «${a.to}»`;
+          if (on && a.ghunna) later(() => runBeats(el, 2, null), 700);
+        };
+        cap.textContent = `«${a.from}» + «${a.to}»`; later(step, 900); every(step, 2600);
+      }
+      if (a.type === 'hide') {
+        const st = $('.stage', el); let on = false;
+        const step = () => { on = !on; st.classList.toggle('hidden', on); cap.textContent = on ? `«${a.from}» مُخفاة: بين الإظهار والإدغام، مع غنة` : `«${a.from}» قبل «${a.to}»`; if (on) later(() => runBeats(el, 2, null), 300); };
+        cap.textContent = `«${a.from}» قبل «${a.to}»`; later(step, 800); every(step, 2800);
+      }
+      if (a.type === 'clear') {
+        const st = $('.stage', el);
+        st.classList.add('shown'); cap.textContent = `«${a.from}» واضحة كاملة ثم «${a.to}» — بلا غنة زائدة`;
+      }
+      if (a.type === 'stretch') {
+        let n = a.counts[0];
+        const btns = $$('[data-count]', el);
+        const setN = (c, play) => {
+          n = c; btns.forEach(b => b.classList.toggle('primary', +b.dataset.count === c));
+          $('.beats', el).innerHTML = '<i></i>'.repeat(c); $('.beats-label', el).textContent = `${AR(c)} ${c === 2 ? 'حركتان' : 'حركات'}`;
+          runBeats(el, c, play ? 'tone' : null);
+        };
+        btns.forEach(b => b.onclick = () => setN(+b.dataset.count, true));
+        setN(n, false);
+        const loop = () => later(() => { runBeats(el, n, null); loop(); }, n * HARAKA + 1800);
+        loop();
+      }
+      if (a.type === 'silah') {
+        const w = $('[data-silah]', el), btns = $$('[data-wajh]', el);
+        let on = false;
+        const show = v => {
+          on = v; btns.forEach(b => b.classList.toggle('primary', (b.dataset.wajh === 'silah') === v));
+          w.style.opacity = 0;
+          later(() => { w.innerHTML = v ? `عَلَيْهِ<span style="color:var(--c)">مُو</span>` : 'عَلَيْهِ<span style="color:var(--c)">مْ</span>'; w.style.opacity = 1; }, 250);
+          cap.textContent = v ? 'الصلة: ضمّ الميم ووصلها بواوٍ حركتين' : 'الإسكان: الميم ساكنة';
+        };
+        w.style.transition = 'opacity .25s';
+        btns.forEach(b => b.onclick = () => { auto = false; show(b.dataset.wajh === 'silah'); });
+        let auto = true; show(false); every(() => auto && show(!on), 2600);
+      }
+    });
+  }
+
+  /* ───────────── بطاقة الحكم ───────────── */
+  function ruleCardHTML(id, s, opts = {}) {
+    const r = RULES[id];
+    const ex = s ? examplesIn(s, id) : [];
+    return `<article class="card rule-card" id="rule-${id}" style="--c:${r.color}">
+      <div class="rc-head"><h3>${r.name}</h3><button class="chip" data-spot="${id}" style="--c:${r.color}">أين في السورة؟</button></div>
+      ${visualHTML(id)}
+      <div class="body">
+        <p class="short">${r.short}</p>
+        <div>${r.when}</div>
+        <div class="letters">${r.letters.map((l, i) => `<span class="${l.length > 3 ? 'txt' : ''}" style="animation-delay:${i * 40}ms">${l}</span>`).join('')}</div>
+        ${r.mnemonic ? `<div class="mnemonic">${r.mnemonic}</div>` : ''}
+        <ul>${r.how.map(h => `<li>${h}</li>`).join('')}</ul>
+        ${r.qalun ? `<ul class="qalun-notes"><li>${r.qalun}</li></ul>` : ''}
+        ${ex.length ? `<div class="examples">${ex.map(e => `<button data-goto="${e.k}" data-rule="${id}">${e.word}</button>`).join('')}</div>` : ''}
+        ${r.later && !opts.noLater ? `<div class="later"><b>لاحقًا:</b> ${r.later}</div>` : ''}
+      </div>
+    </article>`;
+  }
+  function examplesIn(s, id) {
+    const seen = new Set(), out = [];
+    segsFor(s, state.settings.wajh).forEach((ayah, ai) => ayah.forEach((o, si) => {
+      if (o.rules.includes(id) && !seen.has(o.word)) { seen.add(o.word); out.push({ word: o.word, k: `${ai}:${si}` }); }
+    }));
+    return out;
+  }
+
+  /* ───────────── نص السورة ───────────── */
+  function quranHTML(s) {
+    const { mode, wajh } = state.settings;
+    const vis = visibleRules(s, mode);
+    const segs = segsFor(s, wajh);
+    return segs.map((ayah, ai) => `<span class="ayah" data-a="${ai}">` + ayah.map((o, si) => {
+      if (!o.rules.length) return esc(o.text);
+      let shown = vis.filter(r => o.rules.includes(r));
+      if (wajh === 'iskan' && shown.length > 1 && shown.includes('sl')) shown = shown.filter(r => r !== 'sl').concat('sl');
+      const c = shown.length ? RULES[shown[0]].color : '';
+      return `<span class="t${shown.length ? '' : ' plain'}" data-k="${ai}:${si}" data-r="${o.rules.join(' ')}" style="--c:${c || 'inherit'}">${esc(o.text)}</span>`;
+    }).join('') + `</span> <span class="amark" data-a="${ai}" title="استمع للآية ${AR(ai + 1)}">${AYAH_MARK}<i>${AR(ai + 1)}</i></span> `).join('');
+  }
+
+  const countWord = n => n === 1 ? 'موضع واحد' : n === 2 ? 'موضعان' : n <= 10 ? `${AR(n)} مواضع` : `${AR(n)} موضعًا`;
+
+
+  /* ───────────── التلاوة الصوتية (قرّاء برواية قالون) ─────────────
+   * ملف صوتي لكل سورة + توقيت كل آية (js/data-audio.js).
+   * يُشغَّل الملف المحلي من audio/ إن وُجد، وإلا من الإنترنت (mp3quran.net). */
+  const RECS = window.RECITERS || [];
+  const pad3 = n => String(n).padStart(3, '0');
+  // على الإنترنت (github.io) لا توجد ملفات صوت محلية: نطلب من الخادم مباشرة
+  const HOSTED = /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const srcOf = (r, n) => (HOSTED ? r.base : r.local) + pad3(n) + '.mp3';
+  const P = { el: new Audio(), n: null, recId: null, ai: -1, from: 0, to: 0, reps: 1, raf: 0, echoT: 0, echoing: false, fellBack: false, startT: 0 };
+  P.el.preload = 'auto';
+  const recOf = () => RECS.find(r => r.id === state.settings.reciter) || RECS[0];
+  const timingOf = n => { const r = recOf(); return r && r.timing[n]; };
+  const isPlaying = () => !P.el.paused || P.echoing;
+
+  P.el.addEventListener('error', () => {
+    const r = RECS.find(x => x.id === P.recId);
+    if (r && !P.fellBack) { P.fellBack = true; const t = P.startT; P.el.src = r.base + pad3(P.n) + '.mp3'; P.el.addEventListener('loadedmetadata', () => { P.el.currentTime = t; P.el.play().catch(() => {}); }, { once: true }); }
+    else { stopAudio(); toast('تعذّر تشغيل التلاوة: لا يوجد ملف محلي ولا اتصال بالإنترنت'); }
+  });
+  // نهاية الملف: قد يتجاوز توقيت الآية الأخيرة طول الملف بأجزاء من الثانية
+  P.el.addEventListener('ended', () => { if (P.ai >= 0 && !P.echoing) ayahEnded(timingOf(P.n)); });
+  P.el.addEventListener('pause', syncPlayer);
+  P.el.addEventListener('play', syncPlayer);
+
+  function loadAudio(n) {
+    const r = recOf();
+    if (P.n === n && P.recId === r.id) return false;
+    P.n = n; P.recId = r.id; P.fellBack = HOSTED;
+    P.el.src = srcOf(r, n);
+    return true;
+  }
+  // تشغيل من الآية from إلى الآية to (فهارس تبدأ من ٠). withIntro: ابدأ من أول الملف (الاستعاذة والبسملة)
+  function playRange(n, from, to, withIntro) {
+    const tm = timingOf(n); if (!tm) return toast('لا توجد تلاوة لهذه السورة');
+    clearTimeout(P.echoT); P.echoing = false;
+    const fresh = loadAudio(n);
+    Object.assign(P, { from, to, ai: from, reps: state.settings.repeat });
+    P.startT = withIntro ? 0 : tm[from][0] / 1000;
+    const go = () => {
+      P.el.currentTime = P.startT;
+      P.el.playbackRate = P.el.defaultPlaybackRate = state.settings.speed;
+      P.el.play().catch(() => {}); tickLoop();
+    };
+    if (fresh || P.el.readyState < 1) P.el.addEventListener('loadedmetadata', go, { once: true }); else go();
+    syncPlayer();
+  }
+  function stopAudio() {
+    P.el.pause(); cancelAnimationFrame(P.raf); clearTimeout(P.echoT); P.echoing = false; P.ai = -1; syncPlayer();
+  }
+  function tickLoop() {
+    cancelAnimationFrame(P.raf);
+    const step = () => {
+      const tm = timingOf(P.n); if (!tm || P.ai < 0) return;
+      const t = P.el.currentTime * 1000;
+      if (!P.el.paused && t >= tm[P.ai][1] - 30) return ayahEnded(tm);
+      syncPlayer();
+      P.raf = requestAnimationFrame(step);
+    };
+    P.raf = requestAnimationFrame(step);
+  }
+  function ayahEnded(tm) {
+    const s = state.settings;
+    const cont = () => { P.el.play().catch(() => {}); tickLoop(); };
+    if (P.reps > 1) { P.reps--; P.el.currentTime = tm[P.ai][0] / 1000; return s.echo ? echoPause(tm[P.ai], cont, P.ai) : cont(); }
+    if (P.ai >= P.to) { stopAudio(); return; }
+    P.ai++; P.reps = s.repeat;
+    const next = tm[P.ai][0] / 1000;
+    if (s.echo || Math.abs(P.el.currentTime - next) > .35) P.el.currentTime = next;
+    if (s.echo) return echoPause(tm[P.ai - 1], cont, P.ai - 1);
+    cont();
+  }
+  // وضع «ردّد بعده»: يتوقف بقدر طول الآية ليقرأها الطالب
+  function echoPause([a, b], then, ai) {
+    P.el.pause(); P.echoing = true; P.echoAi = ai; syncPlayer();
+    P.echoT = setTimeout(() => { P.echoing = false; then(); }, (b - a) / state.settings.speed + 700);
+  }
+
+  function playerHTML(s) {
+    const st = state.settings, r = recOf();
+    if (!r) return '';
+    return `<div class="player" id="player">
+      <button class="btn primary" data-pl="toggle">${playIco}<span>تلاوة السورة</span></button>
+      <div class="seg"><button data-pl="prev" title="الآية السابقة">→</button><button data-pl="stop" title="إيقاف">■</button><button data-pl="next" title="الآية التالية">←</button></div>
+      <span class="pl-status" id="plStatus">${r.name}</span>
+      <details class="pl-more">
+        <summary>إعدادات التلاوة</summary>
+        <div class="pl-grid">
+          <label>القارئ <select data-pl="reciter">${RECS.map(x => `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
+          <div>التكرار <div class="seg">${[1, 3, 5].map(k => `<button data-rep="${k}" class="${st.repeat === k ? 'on' : ''}">${k === 1 ? 'مرة' : AR(k) + ' مرات'}</button>`).join('')}</div></div>
+          <div>السرعة <div class="seg">${[.75, 1, 1.25].map(k => `<button data-speed="${k}" class="${st.speed === k ? 'on' : ''}">${AR(String(k).replace('.', '٫'))}×</button>`).join('')}</div></div>
+          <label class="pl-echo"><input type="checkbox" data-pl="echo" ${st.echo ? 'checked' : ''}> ردّد بعده: يتوقف بعد كل آية لتقرأها أنت</label>
+        </div>
+        <div class="pl-src muted">رواية ${r.rewaya} — المصدر: ${r.source}. اضغط رقم أي آية للاستماع إليها وحدها.</div>
+        <a class="btn small" style="margin-top:8px" href="#/mark/${s.n}">تحديد توقيت الكلمات (${AR(markedCount(r.id, s))}/${AR(s.ayat.length)})</a>
+      </details>
+    </div>`;
+  }
+  function bindPlayer(s) {
+    const box = $('#player'); if (!box) return;
+    const n = s.n, tm = () => timingOf(n), cur = () => (P.n === n && P.ai >= 0 ? P.ai : -1);
+    $('[data-pl="toggle"]', box).onclick = () => {
+      if (P.n === n && P.ai >= 0) { if (P.echoing) { clearTimeout(P.echoT); P.echoing = false; syncPlayer(); } else if (P.el.paused) { P.el.play(); tickLoop(); } else P.el.pause(); }
+      else playRange(n, 0, s.ayat.length - 1, true);
+    };
+    $('[data-pl="stop"]', box).onclick = stopAudio;
+    $('[data-pl="next"]', box).onclick = () => playRange(n, Math.min(cur() + 1, s.ayat.length - 1), s.ayat.length - 1);
+    $('[data-pl="prev"]', box).onclick = () => playRange(n, Math.max(cur() - 1, 0), s.ayat.length - 1);
+    $('[data-pl="reciter"]', box).onchange = e => { stopAudio(); state.settings.reciter = e.target.value; save(); syncPlayer(); toast('القارئ: ' + recOf().name); };
+    $$('[data-rep]', box).forEach(b => b.onclick = () => { state.settings.repeat = +b.dataset.rep; P.reps = Math.min(P.reps, state.settings.repeat); save(); $$('[data-rep]', box).forEach(x => x.classList.toggle('on', x === b)); });
+    $$('[data-speed]', box).forEach(b => b.onclick = () => { state.settings.speed = +b.dataset.speed; P.el.playbackRate = state.settings.speed; save(); $$('[data-speed]', box).forEach(x => x.classList.toggle('on', x === b)); });
+    $('[data-pl="echo"]', box).onchange = e => { state.settings.echo = e.target.checked; save(); };
+    $('#quran').addEventListener('click', e => {
+      const m = e.target.closest('.amark'); if (!m) return;
+      const ai = +m.dataset.a; playRange(n, ai, ai);
+    });
+    $('.basmala').onclick = () => playRange(n, 0, s.ayat.length - 1, true);
+    syncPlayer();
+  }
+  let lastAi = -2;
+  function syncPlayer() {
+    const box = $('#player'); if (!box) return;
+    const here = P.n === currentSurah() && P.ai >= 0;
+    const tm = here && timingOf(P.n);
+    const intro = here && P.el.currentTime * 1000 < tm[P.from][0] - 50;
+    const btn = $('[data-pl="toggle"]', box);
+    const playing = here && isPlaying();
+    const bh = playing && !P.echoing ? `${pauseIco}<span>إيقاف مؤقت</span>` : `${playIco}<span>${here ? 'متابعة' : 'تلاوة السورة'}</span>`;
+    if (btn.dataset.h !== bh) { btn.innerHTML = bh; btn.dataset.h = bh; }
+    const r = RECS.find(x => x.id === (P.recId || recOf().id)) || recOf();
+    const stEl = $('#plStatus'), sh = !here ? esc(recOf().name)
+      : P.echoing ? `<b class="echo">دورك: ردّد الآية ${AR(P.echoAi + 1)}</b>`
+      : intro ? `${esc(r.name)} — الاستعاذة والبسملة`
+      : `${esc(r.name)} — الآية ${AR(P.ai + 1)} من ${AR(timingOf(P.n).length)}${state.settings.repeat > 1 ? ` (التكرار ${AR(state.settings.repeat - P.reps + 1)}/${AR(state.settings.repeat)})` : ''}`;
+    if (stEl.dataset.h !== sh) { stEl.innerHTML = sh; stEl.dataset.h = sh; }
+    const hl = !here ? -1 : P.echoing ? P.echoAi : intro ? 'b' : P.ai;
+    if (hl !== lastAi) {
+      lastAi = hl;
+      $$('.quran .ayah.playing, .quran .amark.playing, .basmala.playing').forEach(x => x.classList.remove('playing'));
+      if (hl === 'b') $('.basmala').classList.add('playing');
+      else if (hl >= 0) {
+        const a = $(`.quran .ayah[data-a="${hl}"]`), m = $(`.quran .amark[data-a="${hl}"]`);
+        if (a) { a.classList.add('playing'); const rc = a.getBoundingClientRect(); if (rc.top < 70 || rc.bottom > innerHeight - 20) a.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        if (m) m.classList.add('playing');
+      }
+    }
+  }
+  const pauseIco = '<svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>';
+  const currentSurah = () => { const m = location.hash.match(/^#\/surah\/(\d+)/); return m ? +m[1] : null; };
+
+
+  /* ───────────── تحديد توقيت الكلمات (للاستعمال لاحقًا) ─────────────
+   * يستمع الطالب للآية ويضغط لحظة بدء كل كلمة. تُحفظ البدايات بالمللي ثانية داخل ملف السورة:
+   * state.words[القارئ][السورة][رقم الآية-١] = [بداية الكلمة ١, بداية الكلمة ٢, ...]  (نهاية آخر كلمة = نهاية الآية) */
+  const LEAD = 400; // نبدأ قبل الآية بقليل حتى لا تفوت بداية الكلمة الأولى
+  const M = { el: new Audio(), n: null, recId: null, ai: 0, marks: [], mode: 'idle', raf: 0, fellBack: false };
+  M.el.preload = 'auto';
+  M.el.addEventListener('error', () => {
+    const r = RECS.find(x => x.id === M.recId);
+    if (r && !M.fellBack) { M.fellBack = true; M.el.src = r.base + pad3(M.n) + '.mp3'; }
+    else { markStop(); toast('تعذّر تحميل التلاوة'); }
+  });
+  const wordsOf = (s, ai) => segsFor(s, 'iskan')[ai].map(o => o.text).join('').trim().split(/\s+/);
+  const wordStore = (recId, n) => ((state.words[recId] ||= {})[n] ||= {});
+  const markedCount = (recId, s) => Object.keys((state.words[recId] || {})[s.n] || {}).filter(k => k < s.ayat.length).length;
+  const fmtSec = ms => AR((ms / 1000).toFixed(2)).replace('.', '٫');
+
+  function markLoad(n) {
+    const r = recOf();
+    if (M.n === n && M.recId === r.id) return Promise.resolve();
+    M.n = n; M.recId = r.id; M.fellBack = HOSTED; M.el.src = srcOf(r, n);
+    return new Promise(res => M.el.addEventListener('loadedmetadata', res, { once: true }));
+  }
+  function markStop() { M.el.pause(); cancelAnimationFrame(M.raf); M.mode = 'idle'; }
+
+  function renderMark(n) {
+    const s = bySurah(n); if (!s || !RECS.length) return renderHome();
+    const r = recOf(), tm = timingOf(s.n), store = wordStore(r.id, s.n);
+    markStop();
+    if (M.n !== s.n) M.ai = Math.max(0, s.ayat.findIndex((_, i) => !store[i]));
+    if (M.ai < 0 || M.ai >= s.ayat.length) M.ai = 0;
+    const done = markedCount(r.id, s);
+    app.innerHTML = `
+      <div class="crumbs">
+        <a class="btn small" href="#/surah/${s.n}">→ سورة ${s.name}</a>
+        <div class="muted">توقيت الكلمات — ${AR(done)} من ${AR(s.ayat.length)} آيات</div>
+      </div>
+      <div class="card pad mark-card">
+        <h1 style="font-family:'AmiriTitle',serif;color:var(--primary);font-size:28px">تحديد توقيت الكلمات: سورة ${s.name}</h1>
+        <p class="muted" style="margin:0 0 12px">استمع للآية واضغط زر «علّم» (أو مفتاح المسافة) <b>لحظةَ بدء كل كلمة</b>. التوقيتات تُحفظ لهذا القارئ وتُستعمل في ميزات قادمة.</p>
+        <div class="mark-opts">
+          <label>القارئ <select data-m="reciter">${RECS.map(x => `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
+          <div>السرعة <div class="seg">${[.5, .75, 1].map(k => `<button data-mspeed="${k}" class="${(state.settings.markSpeed || .75) === k ? 'on' : ''}">${AR(String(k).replace('.', '٫'))}×</button>`).join('')}</div></div>
+        </div>
+        <div class="mark-ayat">${s.ayat.map((_, i) => `<button data-mai="${i}" class="${i === M.ai ? 'cur' : ''} ${store[i] ? 'ok' : ''}" title="${store[i] ? 'مُحدَّدة' : 'غير مُحدَّدة'}">${AR(i + 1)}</button>`).join('')}</div>
+        <div class="mark-ayah q" id="markWords"></div>
+        <div class="mark-status" id="markStatus"></div>
+        <div class="mark-ctrls">
+          <button class="btn primary" data-m="start">${playIco}ابدأ الآية</button>
+          <button class="btn mark-tap" data-m="tap" disabled>علّم الكلمة <kbd>مسافة</kbd></button>
+          <button class="btn" data-m="undo" disabled>↶ تراجع</button>
+          <button class="btn" data-m="review" ${store[M.ai] ? '' : 'disabled'}>${playIco}راجع التحديد</button>
+          <button class="btn" data-m="clear" ${store[M.ai] ? '' : 'disabled'}>حذف توقيت الآية</button>
+          <button class="btn" data-m="next">الآية التالية ←</button>
+        </div>
+      </div>
+      <div class="card backup">
+        <p>التوقيتات محفوظة في هذا المتصفح، وتدخل في «النسخة الاحتياطية». ويمكن تصديرها وحدها ملفًّا لتُضاف إلى المنصة لاحقًا.</p>
+        <button class="btn" data-m="export">تصدير توقيتات ${esc(r.name)}</button>
+      </div>`;
+
+    const box = $('#markWords'), stEl = $('#markStatus');
+    const btn = k => $(`[data-m="${k}"]`);
+    const words = () => wordsOf(s, M.ai);
+    const paint = (active = -1) => {
+      const w = words(), saved = store[M.ai], marks = M.mode === 'marking' ? M.marks : saved || [];
+      box.innerHTML = w.map((x, i) => `<span class="mw ${i < marks.length ? 'done' : ''} ${i === active ? 'now' : ''} ${M.mode === 'marking' && i === M.marks.length ? 'next' : ''}"><span>${esc(x)}</span>${marks[i] != null ? `<small>${fmtSec(marks[i])}</small>` : ''}</span>`).join(' ');
+    };
+    const status = html => { stEl.innerHTML = html; };
+    const ctrls = () => {
+      const marking = M.mode === 'marking', busy = M.mode !== 'idle';
+      btn('tap').disabled = !marking; btn('undo').disabled = !marking || !M.marks.length;
+      btn('review').disabled = busy || !store[M.ai]; btn('clear').disabled = busy || !store[M.ai];
+      btn('start').innerHTML = marking ? `■ إيقاف` : `${playIco}${store[M.ai] ? 'أعد تحديد الآية' : 'ابدأ الآية'}`;
+      $$('[data-mai]').forEach(b => { const i = +b.dataset.mai; b.classList.toggle('cur', i === M.ai); b.classList.toggle('ok', !!store[i]); });
+      $('.crumbs .muted').textContent = `توقيت الكلمات — ${AR(markedCount(r.id, s))} من ${AR(s.ayat.length)} آيات`;
+    };
+    const idleStatus = () => status(store[M.ai] ? `<b class="okt">✓ الآية ${AR(M.ai + 1)} مُحدَّدة</b> — ${AR(words().length)} كلمات. يمكنك مراجعتها أو إعادة تحديدها.` : `الآية ${AR(M.ai + 1)}: ${AR(words().length)} كلمات. اضغط «ابدأ الآية» ثم علّم بداية كل كلمة.`);
+    const playFrom = async (t0) => {
+      await markLoad(s.n);
+      M.el.currentTime = Math.max(0, t0) / 1000;
+      M.el.playbackRate = M.el.defaultPlaybackRate = state.settings.markSpeed || .75;
+      await M.el.play().catch(() => {});
+    };
+    const loop = fn => { cancelAnimationFrame(M.raf); const st = () => { if (fn(M.el.currentTime * 1000) !== false) M.raf = requestAnimationFrame(st); }; M.raf = requestAnimationFrame(st); };
+
+    const start = async () => {
+      if (M.mode === 'marking') { markStop(); paint(); ctrls(); return status('أُوقف التحديد ولم يُحفظ شيء لهذه الآية.'); }
+      M.mode = 'marking'; M.marks = []; paint(); ctrls();
+      status('استمع… واضغط «علّم» عند بداية الكلمة الأولى.');
+      await playFrom(tm[M.ai][0] - LEAD);
+      loop(t => {
+        if (M.mode !== 'marking') return false;
+        if (t >= tm[M.ai][1] || M.el.ended) { finish(); return false; }
+      });
+    };
+    const finish = () => {
+      const w = words();
+      markStop();
+      if (M.marks.length === w.length) {
+        store[M.ai] = M.marks.slice(); save();
+        status(`<b class="okt">✓ حُفظ توقيت ${AR(w.length)} كلمات للآية ${AR(M.ai + 1)}.</b> راجعه أو انتقل للآية التالية.`);
+      } else status(`<b class="warn">انتهت الآية وعلّمت ${AR(M.marks.length)} من ${AR(w.length)} كلمات — لم يُحفظ.</b> أعد المحاولة (جرّب سرعة أبطأ).`);
+      paint(); ctrls();
+    };
+    const tap = () => {
+      if (M.mode !== 'marking') return;
+      const w = words(); if (M.marks.length >= w.length) return;
+      const t = Math.round(M.el.currentTime * 1000);
+      M.marks.push(Math.max(t, (M.marks[M.marks.length - 1] || 0) + 1));
+      paint(); ctrls();
+      status(M.marks.length === w.length ? 'علّمت كل الكلمات — تُحفظ عند انتهاء الآية…' : `الكلمة ${AR(M.marks.length + 1)} من ${AR(w.length)}: «${esc(w[M.marks.length])}»`);
+    };
+    const undo = () => { if (M.mode === 'marking' && M.marks.length) { M.marks.pop(); paint(); ctrls(); } };
+    const review = async () => {
+      const marks = store[M.ai]; if (!marks) return;
+      M.mode = 'review'; ctrls(); status('مراجعة: تُظلَّل كل كلمة لحظة بدايتها. إن لم تطابق التلاوة أعد التحديد.');
+      await playFrom(marks[0] - 250);
+      loop(t => {
+        if (M.mode !== 'review') return false;
+        if (t >= tm[M.ai][1] || M.el.ended) { markStop(); paint(); ctrls(); idleStatus(); return false; }
+        let k = -1; marks.forEach((m, i) => { if (t >= m) k = i; });
+        if (k !== M.lastK) { M.lastK = k; paint(k); }
+      });
+    };
+    const goto = i => { markStop(); M.ai = i; M.lastK = -2; paint(); ctrls(); idleStatus(); };
+
+    btn('start').onclick = start; btn('tap').onclick = tap; btn('undo').onclick = undo; btn('review').onclick = review;
+    btn('next').onclick = () => goto((M.ai + 1) % s.ayat.length);
+    btn('clear').onclick = () => { if (confirm(`حذف توقيت كلمات الآية ${AR(M.ai + 1)}؟`)) { delete store[M.ai]; save(); goto(M.ai); } };
+    $$('[data-mai]').forEach(b => b.onclick = () => goto(+b.dataset.mai));
+    $$('[data-mspeed]').forEach(b => b.onclick = () => { state.settings.markSpeed = +b.dataset.mspeed; save(); M.el.playbackRate = state.settings.markSpeed; $$('[data-mspeed]').forEach(x => x.classList.toggle('on', x === b)); });
+    btn('reciter').onchange = e => { markStop(); state.settings.reciter = e.target.value; save(); M.n = null; route(); };
+    btn('export').onclick = () => {
+      const data = { format: 'tarteel-words-v1', note: 'بداية كل كلمة بالمللي ثانية داخل ملف السورة؛ نهاية آخر كلمة = نهاية الآية', reciter: r.id, reciterName: r.name, rewaya: r.rewaya, words: state.words[r.id] || {} };
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+      a.download = `توقيت-الكلمات-${r.id}.json`; a.click(); URL.revokeObjectURL(a.href);
+    };
+    markKeys = e => {
+      if (e.target.closest('input, textarea, select')) return;
+      if (e.code === 'Space') { e.preventDefault(); M.mode === 'marking' ? tap() : M.mode === 'idle' && start(); }
+      else if (e.code === 'Backspace') { e.preventDefault(); undo(); }
+      else if (e.code === 'Enter' && M.mode === 'idle') { e.preventDefault(); btn('next').click(); }
+    };
+    paint(); ctrls(); idleStatus();
+  }
+  let markKeys = null;
+  document.addEventListener('keydown', e => { if (markKeys && location.hash.startsWith('#/mark/')) markKeys(e); });
+
+  /* ───────────── الصفحة الرئيسية ───────────── */
+  function renderHome() {
+    const done = SURAHS.filter(s => sState(s.n).status === 'done');
+    const learned = new Set(); done.forEach(s => focusOf(s).forEach(r => learned.add(r)));
+    const openMistakes = Object.values(state.surahs).reduce((n, x) => n + (x.notes || []).filter(t => t.type === 'mistake' && !t.done).length, 0);
+    const next = SURAHS.find(s => sState(s.n).status !== 'done') || SURAHS[SURAHS.length - 1];
+    app.innerHTML = `
+      <section class="hero">
+        <div class="card hero-main">
+          <svg class="pattern" viewBox="0 0 64 64"><path d="M32 3l7.7 11.5 13.6-2.6-2.6 13.6L62 33l-11.3 7.6 2.6 13.6-13.6-2.6L32 63l-7.7-11.4-13.6 2.6 2.6-13.6L2 33l11.3-7.5-2.6-13.6 13.6 2.6z"/></svg>
+          <h1>رحلة الترتيل</h1>
+          <div class="hero-ayah q">وَرَتِّلِ ٱلْقُرْءَانَ تَرْتِيلًا</div>
+          <p>نقرأ من سورة الناس صعودًا نحو البقرة، برواية قالون عن نافع. في كل سورة نركّز على حكمٍ أو حكمين فقط، نصحّح ثم ننتقل — والألوان في المصحف تزداد كلما تعلّمنا حكمًا جديدًا.</p>
+          <a class="btn primary" href="#/surah/${next.n}">${playIco}تابع: سورة ${next.name}</a>
+        </div>
+        <div class="card stats">
+          <div class="stat"><b>${AR(done.length)}</b><span>سور أُتقنت من ${AR(SURAHS.length)}</span></div>
+          <div class="stat"><b>${AR(learned.size)}</b><span>أحكام تعلّمتها</span></div>
+          <div class="stat"><b>${AR(openMistakes)}</b><span>أخطاء للتصحيح</span></div>
+          <a class="btn continue" href="#/notes">دفتر الملاحظات</a>
+        </div>
+      </section>
+
+      <h2 class="section-title">طريقة اللقاء</h2>
+      <div class="method">
+        ${[['أقرأ السورة', 'أقرأ على شيخي السورة كاملة.'], ['حكم أو حكمان', 'يشرح لي حكم اللقاء بالألوان والحركة.'], ['أصحّح', 'أسجّل أخطائي في الملاحظات وأعيد.'], ['أنتقل', 'أضع علامة الإتقان وأنتقل للسورة التالية.']]
+          .map((m, i) => `<div class="card step"><div class="num">${AR(i + 1)}</div><h3>${m[0]}</h3><p>${m[1]}</p></div>`).join('')}
+      </div>
+
+      <h2 class="section-title">المسار: من الناس إلى البقرة</h2>
+      <div class="journey">
+        ${SURAHS.map((s, i) => {
+          const st = sState(s.n).status;
+          return `<a class="card jnode ${st}" href="#/surah/${s.n}">
+            <div class="jbadge">${STAR}<b>${AR(i + 1)}</b></div>
+            <div><h3>سورة ${s.name}</h3><div class="meta">رقمها ${AR(s.n)} — آياتها ${AR(s.ayat.length)}</div>
+              <div class="chips">${focusOf(s).map(r => `<span class="chip" style="--c:${RULES[r].color}">${RULES[r].name}</span>`).join('')}</div></div>
+            <span class="status-pill ${st}">${statusName[st]}</span>
+          </a>`;
+        }).join('')}
+        ${window.UPCOMING.map(s => `<div class="card jnode locked"><div class="jbadge">${STAR}<b>…</b></div><div><h3>سورة ${s.name}</h3><div class="meta">قريبًا</div></div></div>`).join('')}
+      </div>`;
+  }
+
+  /* ───────────── صفحة السورة ───────────── */
+  let spot = null, spotIdx = -1;
+  function renderSurah(n, q) {
+    const s = bySurah(n); if (!s) return renderHome();
+    const ss = sState(s.n), i = indexOf(s);
+    const prev = SURAHS[i - 1], next = SURAHS[i + 1];
+    const focus = focusOf(s), review = learnedBefore(s);
+    const counts = rulesInSurah(s);
+    const { mode, wajh } = state.settings;
+    spot = null; spotIdx = -1;
+
+    app.innerHTML = `
+      <div class="crumbs">
+        <div class="muted">اللقاء ${AR(i + 1)} من ${AR(SURAHS.length)}</div>
+        <div class="nav-surah">
+          ${prev ? `<a class="btn small" href="#/surah/${prev.n}">→ ${prev.name}</a>` : ''}
+          ${next ? `<a class="btn small" href="#/surah/${next.n}">${next.name} ←</a>` : ''}
+        </div>
+      </div>
+      <div class="surah-layout">
+        <section>
+          <div class="card mushaf">
+            <div class="toolbar">
+              <div class="seg" role="group" aria-label="التلوين">
+                ${[['lesson', 'أحكام الدرس'], ['review', 'مع المراجعة'], ['all', 'كل الأحكام'], ['none', 'بلا ألوان']].map(([k, l]) => `<button data-mode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}
+              </div>
+              <div class="tool-group">
+                <span>ميم الجمع:</span>
+                <div class="seg"><button data-wajh="iskan" class="${wajh === 'iskan' ? 'on' : ''}">إسكان</button><button data-wajh="silah" class="${wajh === 'silah' ? 'on' : ''}">صلة</button></div>
+                <div class="seg"><button data-size="-1" title="تصغير الخط">أ−</button><button data-size="1" title="تكبير الخط">أ+</button></div>
+              </div>
+            </div>
+            ${playerHTML(s)}
+            <div class="surah-frame">
+              <div class="medal">${STAR}<span>ترتيبها<b>${AR(s.n)}</b></span></div>
+              <h1 class="title">سورة ${s.name}</h1>
+              <div class="medal">${STAR}<span>آياتها<b>${AR(s.ayat.length)}</b></span></div>
+            </div>
+            <div class="basmala q">${window.BASMALA}</div>
+            <div class="quran q" id="quran">${quranHTML(s)}</div>
+            <div class="stepper" id="stepper" hidden></div>
+            <div class="legend">
+              <span class="lbl">اضغط على حكم لإظهار مواضعه:</span>
+              ${visibleRules(s, mode === 'none' ? 'lesson' : mode).filter(r => counts[r]).map(r => `<button class="chip" data-spot="${r}" style="--c:${RULES[r].color}">${RULES[r].name} (${AR(counts[r])})</button>`).join('')}
+            </div>
+          </div>
+        </section>
+
+        <aside class="side">
+          <div class="card lesson-head">
+            <h2>أحكام هذا اللقاء</h2>
+            <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">${focus.map(r => `<button class="chip" data-jump="${r}" style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('')}</div>
+            ${s.tip ? `<p class="tip"><b>توجيه:</b> ${s.tip}</p>` : ''}
+            ${s.qalun.length ? `<ul class="qalun-notes">${s.qalun.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+            ${review.length ? `<div style="margin-top:12px;font-size:13px" class="muted">للمراجعة مما سبق:</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${review.filter(r => counts[r]).map(r => `<button class="chip" data-spot="${r}" data-review style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('') || '<span class="muted" style="font-size:13px">لا مواضع في هذه السورة</span>'}</div>` : ''}
+            <div class="status-row">
+              <span class="muted" style="font-size:13px">الحالة:</span>
+              ${Object.entries(statusName).map(([k, l]) => `<button class="btn small ${ss.status === k ? 'primary' : ''}" data-status="${k}">${l}</button>`).join('')}
+              <button class="btn small" data-edit title="غيّر أحكام هذا اللقاء">تعديل الأحكام</button>
+            </div>
+            <div id="editor"></div>
+          </div>
+          ${focus.map(r => ruleCardHTML(r, s)).join('')}
+          ${notesCardHTML(s)}
+        </aside>
+      </div>`;
+
+    bindSurah(s);
+    lastAi = -2; bindPlayer(s);
+    initVisuals(app);
+    if (q.spot && RULES[q.spot]) setSpot(s, q.spot, q.k);
+  }
+
+  function bindSurah(s) {
+    $$('[data-mode]').forEach(b => b.onclick = () => { state.settings.mode = b.dataset.mode; save(); rerender(); });
+    $$('[data-wajh]', $('.toolbar')).forEach(b => b.onclick = () => { state.settings.wajh = b.dataset.wajh; save(); rerender(); });
+    $$('[data-size]').forEach(b => b.onclick = () => {
+      const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--quran-size'));
+      state.settings.size = Math.max(20, Math.min(60, cur + (+b.dataset.size) * 3)); save(); applySettings();
+    });
+    $$('[data-status]').forEach(b => b.onclick = () => { sState(s.n).status = b.dataset.status; save(); rerender(); toast('تم حفظ الحالة'); });
+    $$('[data-spot]').forEach(b => b.onclick = () => setSpot(s, spot === b.dataset.spot ? null : b.dataset.spot));
+    $$('[data-jump]').forEach(b => b.onclick = () => { const el = $('#rule-' + b.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    $$('[data-goto]').forEach(b => b.onclick = () => setSpot(s, b.dataset.rule, b.dataset.goto));
+    $('[data-edit]').onclick = () => toggleEditor(s);
+    $('#quran').onclick = e => {
+      const t = e.target.closest('.t'); if (!t) return;
+      showPopover(t, s);
+    };
+    bindNotes(s);
+  }
+  function rerender() {
+    const sc = window.scrollY; const sideSc = $('.side') ? $('.side').scrollTop : 0;
+    route(); window.scrollTo(0, sc); if ($('.side')) $('.side').scrollTop = sideSc;
+  }
+
+  function setSpot(s, id, key) {
+    const qd = $('#quran'), st = $('#stepper');
+    spot = id;
+    $$('.legend [data-spot], .lesson-head [data-spot], .rule-card [data-spot]').forEach(b => b.classList.toggle('on', b.dataset.spot === id));
+    $$('.t', qd).forEach(t => { t.classList.remove('lit', 'current'); });
+    if (!id) { qd.classList.remove('spot'); st.hidden = true; restoreColors(); return; }
+    const r = RULES[id];
+    const list = $$('.t', qd).filter(t => t.dataset.r.split(' ').includes(id));
+    qd.classList.add('spot');
+    list.forEach(t => { t.classList.add('lit'); t.style.setProperty('--c', r.color); });
+    st.hidden = false; st.style.setProperty('--c', r.color);
+    if (!list.length) { st.innerHTML = `<div class="info">لا توجد مواضع لـ«${r.name}» في هذه السورة${state.settings.wajh === 'silah' && ['iks', 'igs', 'izs'].includes(id) ? ' على وجه الصلة' : ''}.</div><button class="btn small" data-close>إغلاق</button>`; $('[data-close]', st).onclick = () => setSpot(s, null); return; }
+    spotIdx = key ? Math.max(0, list.findIndex(t => t.dataset.k === key)) : -1;
+    const words = segsFor(s, state.settings.wajh);
+    const draw = () => {
+      list.forEach(t => t.classList.remove('current'));
+      let info;
+      if (spotIdx < 0) info = `<b style="color:var(--c)">${r.name}</b>: ${countWord(list.length)} في السورة. اضغط «التالي» للتنقل بينها.`;
+      else {
+        const t = list[spotIdx]; t.classList.add('current');
+        const [ai, si] = t.dataset.k.split(':').map(Number);
+        info = `الموضع ${AR(spotIdx + 1)} من ${AR(list.length)} — الآية ${AR(ai + 1)}: <span class="w">${esc(words[ai][si].word)}</span>`;
+        t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      st.innerHTML = `<div class="info">${info}</div>
+        ${spotIdx >= 0 && RECS.length ? '<button class="btn small" data-listen>' + playIco + 'استمع للآية</button>' : ''}<button class="btn small" data-prev>→ السابق</button><button class="btn small primary" data-next>التالي ←</button><button class="btn small" data-close>إغلاق</button>`;
+      const L = $('[data-listen]', st); if (L) L.onclick = () => { const ai = +list[spotIdx].dataset.k.split(':')[0]; playRange(s.n, ai, ai); };
+      $('[data-next]', st).onclick = () => { spotIdx = (spotIdx + 1) % list.length; draw(); };
+      $('[data-prev]', st).onclick = () => { spotIdx = (spotIdx - 1 + list.length) % list.length; draw(); };
+      $('[data-close]', st).onclick = () => setSpot(s, null);
+    };
+    draw();
+    function restoreColors() { qd.innerHTML = quranHTML(s); lastAi = -2; syncPlayer(); }
+  }
+
+  function showPopover(t, s) {
+    const pop = $('#popover');
+    const rules = t.dataset.r.split(' ');
+    const focus = focusOf(s), known = [...focus, ...learnedBefore(s)];
+    pop.innerHTML = `<div class="rows">${rules.map(id => {
+      const r = RULES[id];
+      const status = focus.includes(id) ? 'حكم هذا اللقاء' : known.includes(id) ? 'تعلّمته سابقًا' : 'سنتعلّمه لاحقًا';
+      return `<div style="--c:${r.color}"><h4>${r.name} <small class="muted" style="font-size:11px;font-weight:600">— ${status}</small></h4><p>${r.short}</p>
+        <button class="btn small" data-p-spot="${id}">مواضعه</button> <a class="btn small" href="#/rule/${id}">الشرح الكامل</a></div>`;
+    }).join('')}${RECS.length ? `<button class="btn small primary" data-p-listen>${playIco}استمع للآية ${AR(+t.dataset.k.split(':')[0] + 1)}</button>` : ''}</div>`;
+    pop.hidden = false;
+    const b = t.getBoundingClientRect(), pw = Math.min(300, innerWidth - 24);
+    pop.style.width = pw + 'px';
+    let left = b.left + b.width / 2 - pw / 2; left = Math.max(12, Math.min(innerWidth - pw - 12, left));
+    pop.style.left = left + 'px';
+    const ph = pop.offsetHeight;
+    pop.style.top = (b.bottom + 8 + ph > innerHeight ? b.top - ph - 8 : b.bottom + 8) + 'px';
+    $$('[data-p-spot]', pop).forEach(x => x.onclick = () => { hidePopover(); setSpot(s, x.dataset.pSpot, t.dataset.k); });
+    const pl = $('[data-p-listen]', pop); if (pl) pl.onclick = () => { hidePopover(); const ai = +t.dataset.k.split(':')[0]; playRange(s.n, ai, ai); };
+  }
+  const hidePopover = () => { $('#popover').hidden = true; };
+  document.addEventListener('click', e => { if (!e.target.closest('#popover') && !e.target.closest('.quran .t')) hidePopover(); });
+  window.addEventListener('scroll', hidePopover, { passive: true });
+
+  function toggleEditor(s) {
+    const box = $('#editor');
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    const cur = focusOf(s);
+    box.innerHTML = `<div class="editor">
+      <div style="font-size:13px" class="muted">اختر الأحكام التي شرحها الشيخ في هذا اللقاء (يُفضّل حكم أو حكمان):</div>
+      ${GROUPS.map(g => `<div><b style="font-size:13px">${g.name}</b><div class="grid">${RULE_IDS.filter(id => RULES[id].group === g.id).map(id => `<label><input type="checkbox" value="${id}" ${cur.includes(id) ? 'checked' : ''}><span class="chip" style="--c:${RULES[id].color}">${RULES[id].name}</span></label>`).join('')}</div></div>`).join('')}
+      <div class="row" style="display:flex;gap:6px;margin-top:6px"><button class="btn small primary" data-save>حفظ</button><button class="btn small" data-reset>الافتراضي</button></div>
+    </div>`;
+    $('[data-save]', box).onclick = () => {
+      const v = $$('input:checked', box).map(i => i.value);
+      if (!v.length) return toast('اختر حكمًا واحدًا على الأقل');
+      sState(s.n).focus = v; save(); rerender(); toast('تم تعديل أحكام اللقاء');
+    };
+    $('[data-reset]', box).onclick = () => { delete sState(s.n).focus; save(); rerender(); toast('أعيدت الأحكام الافتراضية'); };
+  }
+
+  /* ───────────── الملاحظات ───────────── */
+  const NOTE_TYPES = { 'note-t': 'ملاحظة', mistake: 'خطأ أصحّحه', question: 'سؤال للشيخ' };
+  const fmtDate = ts => new Date(ts).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  function noteHTML(nt, n, showSurah) {
+    const r = nt.rule && RULES[nt.rule];
+    return `<div class="note ${nt.type} ${nt.done ? 'fixed' : ''}" data-id="${nt.id}" data-n="${n}">
+      <div class="nmeta"><span class="type-badge ${nt.type}">${NOTE_TYPES[nt.type]}</span>${r ? `<span class="chip" style="--c:${r.color};font-size:11px">${r.name}</span>` : ''}${showSurah ? `<a href="#/surah/${n}" class="chip" style="--c:var(--primary);font-size:11px">سورة ${bySurah(n).name}</a>` : ''}<span>${fmtDate(nt.at)}</span></div>
+      <div class="ntext">${esc(nt.text)}</div>
+      <div class="nact">${nt.type !== 'note-t' ? `<button data-toggle>${nt.done ? 'إلغاء' : nt.type === 'mistake' ? '✓ صحّحته' : '✓ أُجيب'}</button>` : ''}<button data-del>حذف</button></div>
+    </div>`;
+  }
+  function notesCardHTML(s) {
+    const notes = sState(s.n).notes;
+    return `<div class="card notes-card" id="notes">
+      <h3>ملاحظات اللقاء <span class="muted" style="font-size:13px;font-weight:500">(${AR(notes.length)})</span></h3>
+      <form class="note-form" id="noteForm">
+        <textarea name="text" placeholder="اكتب ملاحظة، أو خطأً وقعت فيه، أو سؤالًا للشيخ…" required></textarea>
+        <div class="row">
+          <select name="type">${Object.entries(NOTE_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+          <select name="rule"><option value="">بدون حكم</option>${focusOf(s).concat(RULE_IDS.filter(x => !focusOf(s).includes(x))).map(id => `<option value="${id}">${RULES[id].name}</option>`).join('')}</select>
+          <button class="btn primary small" type="submit">إضافة</button>
+        </div>
+      </form>
+      <div class="note-list">${notes.length ? notes.slice().reverse().map(nt => noteHTML(nt, s.n)).join('') : '<div class="empty">لا ملاحظات بعد. سجّل ما يقوله شيخك هنا.</div>'}</div>
+    </div>`;
+  }
+  function bindNotes(s) {
+    const f = $('#noteForm'); if (!f) return;
+    f.onsubmit = e => {
+      e.preventDefault();
+      const text = f.text.value.trim(); if (!text) return;
+      sState(s.n).notes.push({ id: Date.now().toString(36), text, type: f.type.value, rule: f.rule.value || null, at: Date.now(), done: false });
+      save(); rerender(); toast('أُضيفت الملاحظة');
+    };
+    f.text.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) f.requestSubmit(); };
+    bindNoteActions(app);
+  }
+  function bindNoteActions(root) {
+    $$('.note', root).forEach(el => {
+      const list = sState(+el.dataset.n).notes, nt = list.find(x => x.id === el.dataset.id);
+      const t = $('[data-toggle]', el), d = $('[data-del]', el);
+      if (t) t.onclick = () => { nt.done = !nt.done; save(); rerender(); };
+      d.onclick = () => { if (confirm('حذف هذه الملاحظة؟')) { list.splice(list.indexOf(nt), 1); save(); rerender(); } };
+    });
+  }
+
+  /* ───────────── صفحة الأحكام ───────────── */
+  function renderRules() {
+    app.innerHTML = `<h1 style="font-family:'AmiriTitle',serif;color:var(--primary)">مكتبة الأحكام</h1>
+      <p class="muted">كل الأحكام التي سنمرّ بها في رحلتنا. الأحكام التي لم يأتِ دورها بعد تبقى هنا حتى نصل إليها.</p>
+      ${GROUPS.map(g => {
+        const ids = RULE_IDS.filter(id => RULES[id].group === g.id);
+        return `<h2 class="section-title">${g.name}</h2><div class="rules-grid">${ids.map(id => {
+          const r = RULES[id], t = firstTaught(id);
+          return `<a class="card rule-tile" href="#/rule/${id}" style="--c:${r.color}"><h3>${r.name}</h3><p>${r.short}</p>
+            <div class="where">${t ? `يُدرَّس في: <b>سورة ${t.name}</b> ${sState(t.n).status === 'done' ? '✓' : ''}` : 'لاحقًا في الرحلة'}</div></a>`;
+        }).join('')}</div>`;
+      }).join('')}`;
+  }
+  function renderRule(id) {
+    const r = RULES[id]; if (!r) return renderRules();
+    const t = firstTaught(id);
+    const all = SURAHS.map(s => ({ s, ex: examplesIn(s, id) })).filter(x => x.ex.length);
+    app.innerHTML = `<div class="crumbs"><a class="btn small" href="#/rules">→ كل الأحكام</a>${t ? `<a class="btn small primary" href="#/surah/${t.n}">درسه في سورة ${t.name}</a>` : ''}</div>
+      <div class="rule-detail">
+        <div>${ruleCardHTML(id, null)}</div>
+        <div class="card pad" style="--c:${r.color}">
+          <h2 style="color:var(--c)">أمثلة من السور</h2>
+          ${all.length ? all.map(({ s, ex }) => `<div style="margin-top:12px"><b>سورة ${s.name}</b><div class="examples">${ex.map(e => `<a class="btn" style="font-family:'AmiriQuran',serif;font-size:20px;padding:0 12px" href="#/surah/${s.n}?spot=${id}&k=${e.k}">${e.word}</a>`).join('')}</div></div>`).join('')
+            : '<p class="muted">لا أمثلة في السور الموجودة حاليًا.</p>'}
+        </div>
+      </div>`;
+    $$('.rule-card [data-spot]').forEach(b => b.remove());
+    initVisuals(app);
+  }
+
+  /* ───────────── صفحة الملاحظات ───────────── */
+  let noteFilter = 'all';
+  function renderNotes() {
+    const groups = SURAHS.map(s => ({ s, notes: sState(s.n).notes.filter(nt =>
+      noteFilter === 'all' || (noteFilter === 'open' ? (nt.type !== 'note-t' && !nt.done) : nt.type === noteFilter)) })).filter(g => g.notes.length);
+    app.innerHTML = `<h1 style="font-family:'AmiriTitle',serif;color:var(--primary)">دفتر الملاحظات</h1>
+      <div class="filters">${[['all', 'الكل'], ['open', 'لم تُحلّ بعد'], ['mistake', 'الأخطاء'], ['question', 'الأسئلة'], ['note-t', 'الملاحظات']].map(([k, l]) => `<button class="btn small ${noteFilter === k ? 'primary' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+      ${groups.length ? groups.map(({ s, notes }) => `<div class="notes-group"><h3><a href="#/surah/${s.n}">سورة ${s.name}</a></h3><div class="note-list">${notes.slice().reverse().map(nt => noteHTML(nt, s.n)).join('')}</div></div>`).join('')
+        : '<div class="card pad empty">لا ملاحظات هنا بعد. أضف ملاحظاتك من صفحة كل سورة.</div>'}
+      <div class="card backup">
+        <p>الملاحظات والتقدّم محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية لتنقلها إلى جهاز آخر أو لتشاركها مع شيخك.</p>
+        <button class="btn" data-export>تصدير نسخة احتياطية</button>
+        <label class="btn" style="cursor:pointer">استيراد نسخة<input type="file" accept="application/json,.json" hidden data-import></label>
+      </div>`;
+    $$('[data-f]').forEach(b => b.onclick = () => { noteFilter = b.dataset.f; renderNotes(); });
+    bindNoteActions(app);
+    $('[data-export]').onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `ترتيل-نسخة-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href);
+    };
+    $('[data-import]').onchange = e => {
+      const file = e.target.files[0]; if (!file) return;
+      file.text().then(txt => {
+        const s = JSON.parse(txt); if (!s.surahs) throw 0;
+        if (!confirm('سيُستبدل التقدّم والملاحظات الحالية بالنسخة المستوردة. متابعة؟')) return;
+        state = { ...defaults(), ...s, settings: { ...defaults().settings, ...(s.settings || {}) } }; save(); applySettings(); route(); toast('تم الاستيراد');
+      }).catch(() => toast('الملف غير صالح'));
+    };
+  }
+
+  /* ───────────── عام ───────────── */
+  let toastT;
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1800); }
+  function applySettings() {
+    const { size, theme } = state.settings;
+    if (size) document.documentElement.style.setProperty('--quran-size', size + 'px');
+    if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme;
+  }
+  $('#themeBtn').onclick = () => {
+    const dark = state.settings.theme ? state.settings.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    state.settings.theme = dark ? 'light' : 'dark'; save(); applySettings();
+  };
+
+  function route() {
+    clearTimers(); hidePopover(); markStop();
+    if (P.n !== null && currentSurah() !== P.n) stopAudio();
+    const h = location.hash.replace(/^#/, '') || '/';
+    const [path, qs] = h.split('?');
+    const q = Object.fromEntries(new URLSearchParams(qs || ''));
+    const parts = path.split('/').filter(Boolean);
+    const nav = parts[0] === 'rules' || parts[0] === 'rule' ? 'rules' : parts[0] === 'notes' ? 'notes' : 'home';
+    $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+    if (parts[0] === 'surah') renderSurah(parts[1], q);
+    else if (parts[0] === 'rules') renderRules();
+    else if (parts[0] === 'rule') renderRule(parts[1]);
+    else if (parts[0] === 'notes') renderNotes();
+    else if (parts[0] === 'mark') renderMark(parts[1]);
+    else renderHome();
+  }
+  let lastPath = '';
+  window.addEventListener('hashchange', () => { route(); const p = location.hash.split('?')[0]; if (p !== lastPath) window.scrollTo(0, 0); lastPath = p; });
+  applySettings();
+  lastPath = location.hash.split('?')[0];
+  route();
+})();
