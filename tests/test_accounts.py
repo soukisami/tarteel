@@ -73,11 +73,25 @@ try:
     check('LIVE: student sees the teacher without reload', wait(lambda: 'الشيخ تجربة' in S.text('.circle-links .people'), 10))
     bc = lambda t: t.ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode")
     check('shared board code', wait(lambda: bc(S) and bc(S) == bc(M)), (bc(S), bc(M)))
+    check('linked page has tabs (tasks / meetings / progress / link)', M.ev("[...document.querySelectorAll('[data-ctab]')].map(b=>b.dataset.ctab).join()") == 'tasks,meets,progress,links')
+    check('no empty request box once accepted', M.ev("getComputedStyle(document.querySelector('.circle-req')).display") == 'none')
+    M.ev("document.querySelector('[data-ctab=links]').click()")
+    check('tab switch shows the link pane only', M.ev("!document.querySelector('[data-tabpane=links]').hidden && document.querySelector('[data-tabpane=tasks]').hidden"))
+    check('link box is folded after linking', M.has('[data-part=links] details.link-more [data-copylink]'))
+    M.ev("document.querySelector('[data-ctab=tasks]').click()")
+    check('no native (English) date fields', M.ev("document.querySelectorAll('input[type=date],input[type=datetime-local]').length") == 0)
 
     # مهمة لعدة سور
-    M.ev("(()=>{const f=document.querySelector('.task-form');f.kind.value='recite';['113','112'].forEach(v=>f.querySelector(`input[name=surah][value=\"${v}\"]`).checked=true);f.due.value=new Date(Date.now()+864e5*2).toISOString().slice(0,10);f.note.value='انتبه للقلقلة';f.requestSubmit()})()")
+    M.ev("document.querySelector('.task-new').open=true")
+    due = M.ev("(()=>{const d=new Date(Date.now()+864e5*2);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()")
+    M.ev("document.querySelector('.task-form [data-dpopen]').click()"); time.sleep(.2)
+    check('Arabic date picker opens', M.has('#popover:not([hidden]) .dp-pop') and M.ev("/[٠-٩]/.test(document.querySelector('#popover .cal-head').textContent)"), M.text('#popover .cal-head'))
+    if not M.has(f'#popover [data-dpday="{due}"]'): M.ev("document.querySelector('#popover [data-dpnav=\"1\"]').click()"); time.sleep(.2)
+    M.ev(f"document.querySelector('#popover [data-dpday=\"{due}\"]').click()")
+    check('picking a day fills the field in Arabic', M.ev("document.querySelector('.task-form').due.value") == due and M.ev("/[٠-٩]/.test(document.querySelector('.task-form .dp-btn').textContent)") and M.ev("document.querySelector('#popover').hidden"), M.text('.task-form .dp-btn'))
+    M.ev("(()=>{const f=document.querySelector('.task-form');f.kind.value='recite';['113','112'].forEach(v=>f.querySelector(`input[name=surah][value=\"${v}\"]`).checked=true);f.note.value='انتبه للقلقلة';f.requestSubmit()})()")
     check('multi-surah task gets a joined title', wait(lambda: 'تلاوة سور الفلق والإخلاص' in M.text('[data-part=open]')), M.text('[data-part=open]'))
-    check('task form is cleared after adding', wait(lambda: M.ev("document.querySelectorAll('.task-form input[name=surah]:checked').length") == 0))
+    check('task form is cleared after adding', wait(lambda: M.ev("document.querySelectorAll('.task-form input[name=surah]:checked').length") == 0 and M.ev("document.querySelector('.task-form').due.value") == ''))
     check('LIVE: student sees the new task', wait(lambda: 'تلاوة سور الفلق والإخلاص' in S.text('[data-part=open]'), 10))
     check('student sees links to both surahs', S.ev("[...document.querySelectorAll('[data-part=open] .task a')].map(a=>a.getAttribute('href'))") == ['#/surah/113', '#/surah/112'])
     check('LIVE: student is notified', 'مهمة جديدة' in S.text('#toast'), S.text('#toast'))
@@ -105,12 +119,18 @@ try:
     check('APPROVE: done item offers «change grade» instead of grade buttons', M.has('[data-part=done] [data-grade]') and 'غيّر التقييم' in M.text('[data-part=done]'))
     check('LIVE: student sees it under «done»', wait(lambda: 'قلقلة ممتازة' in S.text('[data-part=done]'), 10))
     check('student badge cleared', wait(lambda: not S.has('[data-nav=circle] .nav-badge')))
+    S.ev("document.querySelector('[data-ctab=progress]').click()")
+    check('PROGRESS: student sees 1 done and the redo count', wait(lambda: 'تقدّمي' in S.text('[data-part=progress]') and 'أُعيدت ١' in S.text('[data-part=progress]')), S.text('[data-part=progress] .pstats'))
+    check('PROGRESS: teacher sees the student and the surahs', 'تقدّم طالب تجربة' in M.text('[data-part=progress]') and 'الفلق' in M.text('[data-part=progress] .psurahs'), M.text('[data-part=progress]')[:120])
+    S.ev("document.querySelector('[data-ctab=meets]').click()")
 
     # المواعيد: الطالب يحدّد لقاءً أسبوعيًا
     S.ev("document.querySelector('.meet-new').open=true")
-    S.ev("(()=>{const f=document.querySelector('.meet-form');const d=new Date(Date.now()+3*864e5);d.setHours(20,0,0,0);f.at.value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);f.repeat.value='4';f.querySelector('input[name=msurah][value=\"114\"]').checked=true;f.note.value='مراجعة الغنة';f.requestSubmit()})()")
+    S.ev("(()=>{const f=document.querySelector('.meet-form');const d=new Date(Date.now()+3*864e5);f.day.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');f.time.value='20:00';f.repeat.value='4';f.querySelector('input[name=msurah][value=\"114\"]').checked=true;f.note.value='مراجعة الغنة';f.requestSubmit()})()")
     check('student saves 4 weekly meetings', wait(lambda: S.ev("document.querySelectorAll('.meets li').length") == 4), S.ev("document.querySelectorAll('.meets li').length"))
     check('next-meeting banner shows', 'اللقاء القادم' in S.text('.next-meet') and 'بعد ٣ أيام' in S.text('.next-meet'), S.text('.next-meet'))
+    check('banner has «start meeting» to the surah board', S.ev("document.querySelector('.next-meet [data-start]')?.getAttribute('href')") == '#/board/114')
+    check('meeting card keeps only main buttons + «⋯»', S.ev("[...document.querySelector('.meets li .meet-actions').children].map(b=>b.textContent.trim()).join('|')") == 'ابدأ اللقاء|تمّ|⋯', S.ev("document.querySelector('.meets li .meet-actions').textContent"))
     check('LIVE: teacher sees the meetings', wait(lambda: M.ev("document.querySelectorAll('.meets li').length") == 4, 10))
     check('LIVE: teacher is notified', 'حدّد' in M.text('#toast') or 'المواعيد' in M.text('#toast'), M.text('#toast'))
     if not M.has('.cal-day.has'): M.ev("document.querySelector('[data-calnav=\"1\"]').click()"); time.sleep(.3)   # اللقاء في الشهر التالي
@@ -118,7 +138,9 @@ try:
     M.ev("document.querySelector('.cal-day.has').click()")
     check('clicking a day filters the list', wait(lambda: M.ev("document.querySelectorAll('.meets li').length") == 1))
     M.ev("window.__ics='';const oc=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__ics=t);return oc(b)}")
-    M.ev("document.querySelector('[data-ics]').click()")
+    M.ev("document.querySelector('[data-meetmenu]').click()"); time.sleep(.2)
+    check('«⋯» menu has calendar / cancel / delete', M.ev("[...document.querySelectorAll('#popover button')].map(b=>Object.keys(b.dataset)[0]).join()") == 'ics,meet,delmeet')
+    M.ev("document.querySelector('#popover [data-ics]').click()")
     ics = wait(lambda: M.ev("window.__ics"), 5) or ''
     check('«add to my calendar» makes an .ics event', 'BEGIN:VEVENT' in ics and 'DTSTART:' in ics and 'الناس' in ics, ics[:80])
     M.ev("document.querySelector('[data-meet][data-to=done]').click()")
@@ -136,8 +158,8 @@ try:
     # التنظيف
     M.ev("document.querySelector('[data-calday=\"\"]')?.click()"); time.sleep(.3)
     for _ in range(4):
-        if not M.has('[data-delmeet]'): break
-        M.ev("document.querySelector('[data-delmeet]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(.8)
+        if not M.has('[data-meetmenu]'): break
+        M.ev("document.querySelector('[data-meetmenu]').click()"); time.sleep(.2); M.ev("document.querySelector('#popover [data-delmeet]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(.8)
     M.ev("document.querySelector('[data-deltask]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()")
     check('teacher deletes the task', wait(lambda: not M.has('.tasks li')))
     M.ev("document.querySelector('.circle-links [data-unlink]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()")

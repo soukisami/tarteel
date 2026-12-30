@@ -71,6 +71,29 @@ button { cursor: pointer; }
 .mainnav { display: flex; align-items: center; gap: 4px; }
 .mainnav a { padding: 6px 14px; border-radius: 999px; color: var(--ink2); font-weight: 600; font-size: 15px; }
 .mainnav a.active { background: var(--primary); color: var(--paper); }
+.mainnav a { position: relative; }
+.nav-ico { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.topbar > .icon-btn { flex: none; }
+/* الهاتف: التنقل شريط أيقونات ثابت أسفل الشاشة، والرأس للشعار وعنوان الصفحة فقط */
+@media (max-width: 700px) {
+  /* backdrop-filter يجعل الشريط العلوي حاويًا للعناصر الثابتة، فيعلق الشريط السفلي داخله */
+  .topbar { gap: 8px; backdrop-filter: none; background: var(--bg); }
+  .mainnav { position: fixed; z-index: 40; inset-inline: 0; bottom: 0; justify-content: space-around; gap: 0;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--paper) 92%, transparent);
+    backdrop-filter: blur(10px); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(0,0,0,.06); }
+  .mainnav a { flex: 1 1 0; display: grid; justify-items: center; gap: 1px; padding: 6px 2px 4px; border-radius: 14px; font-size: 11.5px; color: var(--ink3); }
+  .mainnav a.active { background: transparent; color: var(--primary); }
+  .mainnav a.active .nav-ico { background: var(--primary-soft); border-radius: 999px; padding: 2px 14px; width: 52px; box-sizing: border-box; }
+  .nav-ico { display: block; }
+  .nav-badge { top: 0; inset-inline-end: calc(50% - 22px); }
+  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  main:has(> .surah-layout) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.wide .mainnav { display: none; }
+  body.wide .toast { bottom: 22px; }
+}
+.popover .menu .m-only { display: none; }
+@media (max-width: 700px) { .popover .menu .m-only { display: flex; } }
 .icon-btn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; }
 .icon-btn svg { width: 18px; height: 18px; fill: var(--ink2); }
 
@@ -145,6 +168,9 @@ a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
 
 /* ───────── صفحة السورة ───────── */
 .surah-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+/* العمود الجانبي الملتصق لا يُدفع تحت الشريط العلوي في آخر الصفحة: المسافة السفلية داخل التخطيط نفسه */
+main:has(> .surah-layout) { padding-bottom: 0; }
+.surah-layout { padding-bottom: 14px; }
 .crumbs { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .crumbs .nav-surah { display: flex; gap: 8px; }
 
@@ -447,7 +473,6 @@ a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
 @media (max-width: 600px) {
   :root { --quran-size: 27px; }
   .brand small { display: none; }
-  .mainnav a { padding: 6px 10px; font-size: 14px; }
   .surah-frame { grid-template-columns: 48px 1fr 48px; padding: 6px; }
   .medal { width: 46px; height: 46px; }
   .medal b { font-size: 12px; }
@@ -767,3 +792,66 @@ body.wide .brand small { display: none; }
 .meet-form .btn { justify-self: start; }
 .meet-form input[type=hidden] + label { }
 @media (max-width: 760px) { .cal-wrap { grid-template-columns: 1fr; } .meet-form { grid-template-columns: 1fr 1fr; } }
+.circle-req:empty { display: none; }
+
+/* حلقتي: تبويبات، تصفية الطالب، منتقي التاريخ، التقدّم */
+.ctabs { display: flex; gap: 4px; background: var(--bg2); padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; }
+.ctabs button { flex: 1 0 auto; border: 0; background: transparent; padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 15px; color: var(--ink2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ctabs button[aria-selected="true"] { background: var(--paper); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.ctabs small { font-size: 12px; color: var(--ink3); }
+.ctabs em { font-style: normal; font-size: 11px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; display: inline-grid; place-items: center; }
+[data-tabpane] { display: grid; gap: 14px; }
+[data-tabpane][hidden] { display: none; }
+.who-bar:empty, [data-part="next"]:empty { display: none; }
+.who-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip-btn { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 4px 14px; font-weight: 700; font-size: 14px; color: var(--ink2); }
+.chip-btn.on { background: var(--primary); border-color: var(--primary); color: var(--paper); }
+.next-meet { margin-bottom: 0; align-items: center; }
+.next-meet .btn { margin-inline-start: auto; background: var(--paper); color: var(--primary); border-color: transparent; }
+.next-meet .btn.on { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,255,255,.25); } }
+.task-new > summary, .meet-new > summary { list-style: none; cursor: pointer; display: inline-flex; }
+.task-new > summary::-webkit-details-marker { display: none; }
+.task-new[open] > summary { margin-bottom: 10px; }
+.meets-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.meets-head h2 { margin: 0; }
+.meets-head .meet-new { margin: 0 0 0 0; margin-inline-start: auto; }
+.meets-head .meet-new[open] { flex-basis: 100%; margin-inline-start: 0; }
+.meets-head .meet-new[open] > summary { margin-bottom: 10px; }
+.meet-by { display: block; margin-top: 2px; }
+.meet-actions .ts-more { font-size: 18px; line-height: 1; padding-inline: 10px; }
+.link-more { margin-top: 10px; }
+.link-more summary { cursor: pointer; color: var(--ink2); font-weight: 700; font-size: 14px; }
+.dp { display: block; }
+.dp-btn { width: 100%; text-align: start; min-height: 42px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-weight: 700; }
+.dp-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.dp-pop .cal-head { margin-bottom: 6px; }
+.dp-pop .cal-day { font-size: 13px; }
+.dp-pop .cal-day:disabled { opacity: .35; cursor: default; border-color: transparent; }
+.dp-foot { display: flex; justify-content: space-between; margin-top: 8px; }
+.prog .pstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pstats div { background: var(--bg); border-radius: 14px; padding: 10px; text-align: center; }
+.pstats b { display: block; font-size: 26px; line-height: 1.1; color: var(--primary); }
+.pstats span { font-size: 13px; color: var(--ink2); }
+.pstats .warn b { color: var(--danger); }
+.phard { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: var(--gold-soft); font-size: 14px; }
+.prog h3 { margin: 14px 0 6px; font-size: 15px; }
+.psurahs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.psurahs li { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 14px; }
+.psurahs a { font-weight: 700; color: var(--primary); }
+.pbar { height: 8px; border-radius: 999px; background: var(--bg2); overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+@media (max-width: 600px) { .prog .pstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .psurahs li { grid-template-columns: 70px minmax(0, 1fr); } .psurahs small { grid-column: 1 / -1; } }
+.dp-foot .link-btn { color: var(--primary); font-weight: 700; text-decoration: none; }
+
+/* السبورة على الهاتف: اسم السورة فقط، والحالة بنقطة ونص قصير، والاسم في قائمة «⋯»، والسبورة تملأ ما تحت الرأس */
+@media (max-width: 860px) { body.wide .bd-page { height: calc(100dvh - 128px); min-height: 420px; } }
+@media (max-width: 700px) {
+  .ts-pre { display: none; }
+  .ts-title { font-size: 21px; min-width: 0; flex: 0 1 auto; }
+  body.wide .top-slot { gap: 6px; }
+  .ts-actions { gap: 4px; }
+  .top-slot .bd-net { flex: none; }
+  .top-slot .bd-net span { max-width: 90px; }
+  #bdMe { display: none; }
+}

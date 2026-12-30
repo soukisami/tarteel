@@ -476,11 +476,14 @@
   // مجموعة «منتقاة»: في الشاشات الضيقة تُطوى إلى زر واحد يعرض الاختيار الحالي وتفتح عند المرور أو النقر
   const pick = (name, title, cur, opts) => `<div class="bd-group bd-pick" data-pick="${name}"><button class="bd-cur" title="${title}" aria-haspopup="true">${cur}</button><div class="bd-opts">${opts}</div></div>`;
   const shapeTool = () => TOOLS.find(t => t[0] === (SHAPES.includes(B.tool) ? B.tool : B.lastShape || 'arrow'));
+  // على الهاتف تُطوى قائمة الآيات افتراضيًا (إعداد مستقل عن الحاسوب)
+  const isPhone = () => matchMedia('(max-width: 700px)').matches;
+  const sideShown = () => isPhone() ? T.state.settings.bdSideM === true : T.state.settings.bdSide !== false;
   function topHTML(s) {
     const st = T.state.settings;
     return `
       <a class="ts-back" href="#/surah/${s.n}" title="العودة إلى صفحة سورة ${esc(s.name)}">→</a>
-      <h1 class="ts-title">سبورة سورة ${esc(s.name)}</h1>
+      <h1 class="ts-title" title="سبورة سورة ${esc(s.name)}"><span class="ts-pre">سبورة سورة </span>${esc(s.name)}</h1>
       <div class="bd-net wait" id="bdNet" title=""><i></i><span class="long">جارٍ الاتصال…</span><span class="short">اتصال…</span></div>
       <div class="ts-actions">
         <button class="btn small" id="bdSnaps" title="احفظ نسخة من السبورة أو راجع النسخ السابقة (Ctrl+S)">${ico(I.snaps)}<span>النسخ</span></button>
@@ -493,7 +496,7 @@
     const st = T.state.settings;
     return `
       <div class="bd-page">
-        <div class="bd-main${st.bdSide === false ? ' noside' : ''}" id="bdMain">
+        <div class="bd-main${sideShown() ? '' : ' noside'}" id="bdMain">
           <aside class="bd-side card">
             <h3 title="اضغط على آية لإضافتها إلى السبورة بألوان العرض الحالي">آيات السورة <small>اضغط لإضافتها</small></h3>
             <div class="bd-ayat">${s.ayat.map((_, ai) => `<button data-add="${ai}" title="أضف الآية ${AR(ai + 1)} إلى السبورة"><b>${AR(ai + 1)}</b><span class="q">${esc(T.segsFor(s, st.wajh)[ai].map(o => o.text).join(''))}</span></button>`).join('')}</div>
@@ -595,10 +598,10 @@
       if (viewOnly() || !live().length) return;
       if (await T.dialogBox({ title: 'مسح السبورة؟', body: '<p>سيُمسح كل ما على سبورة هذه السورة عندك وعند الطرف الآخر. يمكنك التراجع بـ Ctrl+Z.</p>', ok: 'امسح الكل', danger: true })) live().forEach(it => apply(del(it)));
     };
-    $('#bdSide').onclick = () => { const m = $('#bdMain'); m.classList.toggle('noside'); T.state.settings.bdSide = !m.classList.contains('noside'); T.save(); };
+    $('#bdSide').onclick = () => { const m = $('#bdMain'); m.classList.toggle('noside'); T.state.settings[isPhone() ? 'bdSideM' : 'bdSide'] = !m.classList.contains('noside'); T.save(); };
     $('#bdFull').onclick = () => { const pg = $('.bd-page'); document.fullscreenElement ? document.exitFullscreen() : pg.requestFullscreen && pg.requestFullscreen().catch(() => {}); };
     $('#bdTipsX').onclick = () => { $('#bdTips').hidden = true; T.state.settings.bdTipsSeen = true; T.save(); };
-    $$('[data-add]').forEach(b => b.onclick = () => addAyah(s.n, +b.dataset.add));
+    $$('[data-add]').forEach(b => b.onclick = () => { addAyah(s.n, +b.dataset.add); if (isPhone()) $('#bdMain').classList.add('noside'); });
     $('#bdRec').onclick = toggleRecord;
     $('#bdInvite').onclick = () => T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى الطرف الآخر ليدخل إلى هذه السبورة');
     $('#bdMe').onclick = async () => {
@@ -615,11 +618,13 @@
   function moreMenu(s, btn) {
     const pop = $('#popover'), r = btn.getBoundingClientRect();
     pop.innerHTML = `<div class="menu" role="menu">
+      <button role="menuitem" data-m="me" class="m-only"><span>اسمك: ${esc(T.state.settings.name || 'لم تحدّده')}<small>كما يظهر للطرف الآخر</small></span></button>
       <button role="menuitem" data-m="tips"><span>نصائح سريعة</span></button>
       <button role="menuitem" data-m="exc"><span>افتح في Excalidraw ↗<small>سبورة خارجية في تبويب جديد</small></span></button></div>`;
     pop.hidden = false; pop.style.width = '230px';
     pop.style.left = Math.max(8, Math.min(innerWidth - 238, r.left)) + 'px'; pop.style.top = r.bottom + 6 + 'px';
     $('[data-m=tips]', pop).onclick = () => { pop.hidden = true; $('#bdTips').hidden = false; };
+    $('[data-m=me]', pop).onclick = () => { pop.hidden = true; $('#bdMe').click(); };
     $('[data-m=exc]', pop).onclick = () => { pop.hidden = true; T.openBoard(s.n); };
     setTimeout(() => { const off = e => { if (!pop.contains(e.target)) { pop.hidden = true; document.removeEventListener('pointerdown', off); } }; document.addEventListener('pointerdown', off); });
   }

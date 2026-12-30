@@ -20,7 +20,7 @@
   const STATUS = { assigned: 'مطلوبة', ready: 'جاهز للتسميع', approved: 'أحسنت ✓', redo: 'تحتاج مراجعة' };
   const ROLE = { student: 'طالب', teacher: 'معلّم' };
   const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long' });
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => dayKey(new Date());   // التاريخ المحلي (لا UTC)
   const linkUrl = () => `${SITE}#/link/${A.me.link_code}`;
   const onPage = () => /^#\/(circle|link)/.test(location.hash);
 
@@ -133,9 +133,11 @@
   function draw() {
     if (!app || !location.hash.startsWith('#/circle')) return;
     if (!(A.user && A.me)) { if (!$('.circle-auth', app)) { app.innerHTML = authHTML(); bindAuth(); } return; }
+    if (who !== 'all' && !accepted().some(l => String(l.id) === who)) who = 'all';
     const page = $('.circle-page', app);
     if (!page || page.dataset.uid !== A.user.id || page.dataset.role !== A.me.role || page.dataset.linked !== String(accepted().length)) { app.innerHTML = homeHTML(); bindHome(); }
     $$('[data-part]', app).forEach(el => { el.innerHTML = PARTS[el.dataset.part](); });
+    setTab(tab);
   }
 
   function authHTML(mode = 'in') {
@@ -213,46 +215,110 @@
     const d = Math.round(h / 24); return d === 1 ? 'غدًا' : d === 2 ? 'بعد يومين' : d <= 10 ? `بعد ${AR(d)} أيام` : `بعد ${AR(d)} يومًا`;
   }
   const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const DOW = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+  const monthGrid = (m, cell) => {
+    const startDow = (m.getDay() + 1) % 7, days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), cells = [];
+    for (let i = 0; i < startDow; i++) cells.push('<span class="cal-empty"></span>');
+    for (let d = 1; d <= days; d++) cells.push(cell(dayKey(new Date(m.getFullYear(), m.getMonth(), d)), d));
+    return `<div class="cal-grid">${DOW.map(x => `<span class="cal-dow">${x}</span>`).join('')}${cells.join('')}</div>`;
+  };
+  const monthHead = (m, attr) => `<div class="cal-head"><button type="button" class="btn small" ${attr}="-1" title="الشهر السابق">→</button><b>${m.toLocaleDateString('ar-u-nu-arab', { month: 'long', year: 'numeric' })}</b><button type="button" class="btn small" ${attr}="1" title="الشهر التالي">←</button></div>`;
   let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })(), calDay = null, calTouched = false;
   function calendarHTML() {
+    const ms = A.meets.filter(forWho);
     if (!calTouched) {   // إن خلا الشهر الحالي من المواعيد فاعرض شهر اللقاء القادم
-      const nxt = A.meets.filter(x => x.status === 'planned' && new Date(x.starts_at) > Date.now()).sort((a, b) => a.starts_at < b.starts_at ? -1 : 1)[0];
+      const nxt = ms.find(x => x.status === 'planned' && new Date(x.starts_at) > Date.now());
       const now = new Date(), cur = new Date(now.getFullYear(), now.getMonth(), 1);
-      const inCur = A.meets.some(x => x.status !== 'cancelled' && new Date(x.starts_at).getMonth() === cur.getMonth() && new Date(x.starts_at).getFullYear() === cur.getFullYear());
+      const inCur = ms.some(x => x.status !== 'cancelled' && new Date(x.starts_at).getMonth() === cur.getMonth() && new Date(x.starts_at).getFullYear() === cur.getFullYear());
       calMonth = !inCur && nxt ? new Date(new Date(nxt.starts_at).getFullYear(), new Date(nxt.starts_at).getMonth(), 1) : cur;
     }
-    const m = calMonth, first = new Date(m), startDow = (first.getDay() + 1) % 7;   // الأسبوع يبدأ السبت
-    const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), today0 = dayKey(new Date());
-    const byDay = {}; A.meets.filter(x => x.status !== 'cancelled').forEach(x => (byDay[dayKey(new Date(x.starts_at))] ||= []).push(x));
-    const cells = [];
-    for (let i = 0; i < startDow; i++) cells.push('<span class="cal-empty"></span>');
-    for (let d = 1; d <= days; d++) {
-      const k = dayKey(new Date(m.getFullYear(), m.getMonth(), d)), list = byDay[k] || [];
-      cells.push(`<button type="button" class="cal-day${k === today0 ? ' today' : ''}${list.length ? ' has' : ''}${calDay === k ? ' sel' : ''}${k < today0 ? ' past' : ''}" data-calday="${k}" title="${list.map(x => fmtTime(x.starts_at)).join('، ')}">${AR(d)}${list.length ? `<i>${list.map(x => `<b class="${x.status}"></b>`).join('')}</i>` : ''}</button>`);
-    }
-    return `<div class="cal-head"><button type="button" class="btn small" data-calnav="-1" title="الشهر السابق">→</button><b>${m.toLocaleDateString('ar-u-nu-arab', { month: 'long', year: 'numeric' })}</b><button type="button" class="btn small" data-calnav="1" title="الشهر التالي">←</button></div>
-      <div class="cal-grid">${['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(x => `<span class="cal-dow">${x}</span>`).join('')}${cells.join('')}</div>`;
+    const t0 = today(), byDay = {};
+    ms.filter(x => x.status !== 'cancelled').forEach(x => (byDay[dayKey(new Date(x.starts_at))] ||= []).push(x));
+    return monthHead(calMonth, 'data-calnav') + monthGrid(calMonth, (k, d) => { const list = byDay[k] || [];
+      return `<button type="button" class="cal-day${k === t0 ? ' today' : ''}${list.length ? ' has' : ''}${calDay === k ? ' sel' : ''}${k < t0 ? ' past' : ''}" data-calday="${k}" title="${list.map(x => fmtTime(x.starts_at)).join('، ')}">${AR(d)}${list.length ? `<i>${list.map(x => `<b class="${x.status}"></b>`).join('')}</i>` : ''}</button>`; });
   }
+
+  /* ── منتقي تاريخ ووقت بالعربية (حقل المتصفح يظهر بلغة النظام) ── */
+  const dateField = (name, value, { min = '', optional = false, ph = 'اختر اليوم' } = {}) =>
+    `<span class="dp" data-dp="${name}" data-min="${min}" data-optional="${optional ? 1 : ''}" data-ph="${esc(ph)}"><input type="hidden" name="${name}" value="${value || ''}"><button type="button" class="dp-btn" data-dpopen>${dpText(value, ph)}</button></span>`;
+  const dpText = (v, ph) => v ? esc(fmtDay(v)) : `<span class="muted">${esc(ph)}</span>`;
+  const setDp = (wrap, v) => { if (!wrap) return; $('input', wrap).value = v; $('.dp-btn', wrap).innerHTML = dpText(v, wrap.dataset.ph); };
+  const TIMES = Array.from({ length: 38 }, (_, i) => { const m = 300 + i * 30; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); });
+  const timeLabel = t => new Date('2000-01-01T' + t + ':00').toLocaleTimeString('ar-u-nu-arab', { hour: 'numeric', minute: '2-digit' });
+  const timeField = (name, value) => `<select name="${name}">${TIMES.map(t => `<option value="${t}" ${t === value ? 'selected' : ''}>${timeLabel(t)}</option>`).join('')}</select>`;
+  // نافذة صغيرة عند زرّ (تقويم المنتقي أو قائمة «⋯»)
+  function popAt(anchor, html, width, bind) {
+    const pop = $('#popover'), r = anchor.getBoundingClientRect();
+    pop.innerHTML = html; pop.hidden = false; pop.style.width = width + 'px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.right - width)) + 'px';
+    pop.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8)) + 'px';
+    bind(pop, () => { pop.hidden = true; });
+  }
+  function openDp(wrap) {
+    const v = $('input', wrap).value || today(), d0 = new Date(v + 'T12:00');
+    let m = new Date(d0.getFullYear(), d0.getMonth(), 1);
+    const show = () => popAt($('.dp-btn', wrap), `<div class="dp-pop">${monthHead(m, 'data-dpnav')}${monthGrid(m, (k, d) => `<button type="button" class="cal-day${k === today() ? ' today' : ''}${k === $('input', wrap).value ? ' sel' : ''}" data-dpday="${k}" ${wrap.dataset.min && k < wrap.dataset.min ? 'disabled' : ''}>${AR(d)}</button>`)}
+      <div class="dp-foot"><button type="button" class="link-btn" data-dpday="${today()}">اليوم</button>${wrap.dataset.optional ? '<button type="button" class="link-btn" data-dpday="">بلا موعد</button>' : ''}</div></div>`, 300, (pop, close) => {
+      $$('[data-dpnav]', pop).forEach(b => b.onclick = () => { m = new Date(m.getFullYear(), m.getMonth() + +b.dataset.dpnav, 1); show(); });
+      $$('[data-dpday]', pop).forEach(b => b.onclick = () => { setDp(wrap, b.dataset.dpday); close(); $('.dp-btn', wrap).focus(); });
+    });
+    show();
+  }
+  function meetMenu(btn, x) {
+    popAt(btn, `<div class="menu" role="menu">${x.status === 'planned' ? `<button role="menuitem" data-ics="${x.id}"><span>إلى تقويمي<small>ملف يُفتح في تقويم هاتفك أو حاسوبك مع تذكير</small></span></button>
+      <button role="menuitem" data-meet="${x.id}" data-to="cancelled"><span>إلغاء اللقاء</span></button>` : ''}
+      <button role="menuitem" data-delmeet="${x.id}"><span>حذف الموعد</span></button></div>`, 240, (pop, close) => {
+      $$('button', pop).forEach(b => b.onclick = () => { close(); act(b); });
+    });
+  }
+
   const meetRow = x => {
     const mine = x.created_by === A.user.id, other = A.people[A.me.role === 'teacher' ? x.student_id : x.teacher_id] || {};
     const past = new Date(x.starts_at).getTime() + x.minutes * 6e4 < Date.now();
     return `<li class="meet st-${x.status}${past && x.status === 'planned' ? ' past' : ''}">
       <div class="meet-when"><b>${fmtWhen(x.starts_at)}</b><small>${AR(x.minutes)} دقيقة${x.status === 'planned' && !past ? ' · ' + untilText(x.starts_at) : ''}${x.status === 'done' ? ' · تمّ ✓' : x.status === 'cancelled' ? ' · أُلغي' : past ? ' · انتهى موعده' : ''}</small></div>
-      <div class="meet-info">${x.surahs.length ? surahLinks(x.surahs) : '<span class="muted">بلا سور محدّدة</span>'}${A.me.role === 'teacher' ? ` · ${esc(other.name || '')}` : ''}${x.note ? `<p>${esc(x.note)}</p>` : ''}<small class="muted">${mine ? 'حدّدته أنت' : 'حدّده ' + esc(other.name || 'الطرف الآخر')}</small></div>
+      <div class="meet-info">${x.surahs.length ? surahLinks(x.surahs) : '<span class="muted">بلا سور محدّدة</span>'}${A.me.role === 'teacher' ? ` · ${esc(other.name || '')}` : ''}${x.note ? `<p>${esc(x.note)}</p>` : ''}<small class="muted meet-by">${mine ? 'حدّدته أنت' : 'حدّده ' + esc(other.name || 'الطرف الآخر')}</small></div>
       <div class="meet-actions">
-        ${x.status === 'planned' && x.surahs.length ? `<a class="btn small" href="#/board/${x.surahs[0]}">السبورة</a>` : ''}
-        ${x.status === 'planned' ? `<button class="btn small" data-ics="${x.id}" title="أضفه إلى تقويم هاتفك أو حاسوبك">إلى تقويمي</button><button class="btn small primary" data-meet="${x.id}" data-to="done">تمّ</button><button class="btn small" data-meet="${x.id}" data-to="cancelled">إلغاء</button>`
-          : `<button class="btn small" data-meet="${x.id}" data-to="planned">إعادة</button>`}
-        <button class="btn small ghost" data-delmeet="${x.id}" title="حذف">حذف</button>
+        ${x.status === 'planned' && x.surahs.length && !past ? `<a class="btn small" href="#/board/${x.surahs[0]}" data-start="${x.id}">ابدأ اللقاء</a>` : ''}
+        ${x.status === 'planned' ? `<button class="btn small primary" data-meet="${x.id}" data-to="done">تمّ</button>` : `<button class="btn small" data-meet="${x.id}" data-to="planned">إعادة</button>`}
+        <button class="btn small ts-more" data-meetmenu="${x.id}" title="المزيد" aria-haspopup="true">⋯</button>
       </div></li>`;
   };
+  const nextMeet = () => { const now = Date.now(); return A.meets.filter(forWho).find(x => x.status === 'planned' && new Date(x.starts_at).getTime() + x.minutes * 6e4 > now); };
   function meetsHTML() {
-    const now = Date.now(), list = calDay ? A.meets.filter(x => dayKey(new Date(x.starts_at)) === calDay) : A.meets.filter(x => new Date(x.starts_at).getTime() + x.minutes * 6e4 >= now - 864e5 || x.status === 'planned' && new Date(x.starts_at) > now);
-    const next = A.meets.find(x => x.status === 'planned' && new Date(x.starts_at).getTime() + x.minutes * 6e4 > now);
-    return `${next ? `<div class="next-meet"><span>اللقاء القادم</span><b>${fmtWhen(next.starts_at)}</b><em>${untilText(next.starts_at)}</em>${next.surahs.length ? `<small>${surahsText(next.surahs)}</small>` : ''}</div>` : ''}
-      <div class="cal-wrap"><div class="cal">${calendarHTML()}</div>
+    const now = Date.now(), ms = A.meets.filter(forWho);
+    const list = calDay ? ms.filter(x => dayKey(new Date(x.starts_at)) === calDay) : ms.filter(x => new Date(x.starts_at).getTime() + x.minutes * 6e4 >= now - 864e5 || x.status === 'planned' && new Date(x.starts_at) > now);
+    return `<div class="cal-wrap"><div class="cal">${calendarHTML()}</div>
       <div class="meet-list"><h3>${calDay ? 'مواعيد ' + new Date(calDay + 'T12:00').toLocaleDateString('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long' }) + ` <button type="button" class="link-btn" data-calday="">كل المواعيد</button>` : 'المواعيد القادمة'}</h3>
-        ${list.length ? `<ul class="meets">${list.map(meetRow).join('')}</ul>` : `<p class="muted">${calDay ? 'لا لقاء في هذا اليوم — حدّد واحدًا من النموذج.' : 'لا مواعيد قادمة.'}</p>`}</div></div>`;
+        ${list.length ? `<ul class="meets">${list.map(meetRow).join('')}</ul>` : `<p class="muted">${calDay ? 'لا لقاء في هذا اليوم — حدّد واحدًا من «+ حدّد لقاء».' : 'لا مواعيد قادمة.'}</p>`}</div></div>`;
+  }
+
+  /* ── التبويبات وتصفية الطالب ── */
+  const TABS = { tasks: 'المهام', meets: 'المواعيد', progress: 'التقدّم', links: 'الربط' };
+  let tab = sessionStorage.getItem('tarteel.ctab') || 'tasks', who = 'all';
+  const whoLink = () => who === 'all' ? null : A.links.find(l => l.id === +who);
+  const forWho = x => { const l = whoLink(); return !l || x.student_id === l.student_id; };
+  function setTab(t) {
+    tab = TABS[t] ? t : 'tasks'; sessionStorage.setItem('tarteel.ctab', tab);
+    const page = $('.circle-page', app); if (!page) return;
+    $$('[data-tabpane]', page).forEach(p => p.hidden = p.dataset.tabpane !== tab);
+    $$('[data-ctab]', page).forEach(b => b.setAttribute('aria-selected', String(b.dataset.ctab === tab)));
+  }
+  function progCard(l, isT) {
+    const ts = A.tasks.filter(t => t.student_id === l.student_id && t.teacher_id === l.teacher_id);
+    const ms = A.meets.filter(m => m.student_id === l.student_id && m.teacher_id === l.teacher_id);
+    const done = ts.filter(t => t.status === 'approved').length, late = ts.filter(t => t.due && t.due < today() && ['assigned', 'redo'].includes(t.status)).length;
+    const met = ms.filter(m => m.status === 'done'), last = met[met.length - 1], per = {};
+    ts.forEach(t => t.surahs.forEach(n => { const p = per[n] ||= { ok: 0, open: 0, redo: 0 }; t.status === 'approved' ? p.ok++ : p.open++; p.redo += t.redo_count || 0; }));
+    const rows = (window.SURAHS || []).filter(s => per[s.n]).map(s => { const p = per[s.n];
+      return `<li><a href="#/surah/${s.n}">${esc(s.name)}</a><span class="pbar"><i style="width:${Math.round(p.ok / (p.ok + p.open) * 100)}%"></i></span>
+        <small>${[p.ok ? '✓ ' + AR(p.ok) : '', p.open ? AR(p.open) + ' جارية' : '', p.redo ? `<span class="late">أُعيدت ${AR(p.redo)}</span>` : ''].filter(Boolean).join(' · ')}</small></li>`; });
+    const hard = Object.entries(per).filter(([, p]) => p.redo).sort((a, b) => b[1].redo - a[1].redo).slice(0, 3).map(([n]) => esc(surahName(+n)));
+    return `<section class="card prog"><h2>${isT ? 'تقدّم ' + esc(partner(l).name) : 'تقدّمي'}</h2>
+      <div class="pstats"><div><b>${AR(done)}</b><span>أُنجزت</span></div><div><b>${AR(ts.length - done)}</b><span>جارية</span></div><div class="${late ? 'warn' : ''}"><b>${AR(late)}</b><span>متأخرة</span></div><div><b>${AR(met.length)}</b><span>لقاءات تمّت</span></div></div>
+      <p class="muted small">${last ? 'آخر لقاء: ' + fmtWhen(last.starts_at) : 'لم يُسجَّل لقاء بعد'} · اللقاءات محسوبة لآخر ٦٠ يومًا</p>
+      ${hard.length ? `<p class="phard">تحتاج انتباهًا: <b>${hard.join('، ')}</b></p>` : ''}
+      ${rows.length ? `<h3>السور</h3><ul class="psurahs">${rows.join('')}</ul>` : '<p class="muted">لا مهام بعد.</p>'}</section>`;
   }
 
   /* ── أجزاء الصفحة (تُحدَّث وحدها دون المساس بالنماذج) ── */
@@ -263,21 +329,36 @@
     req: () => { const inc = A.links.filter(l => l.status === 'pending' && l.requested_by !== A.user.id);
       return inc.length ? `<h2>طلبات ربط</h2>${inc.map(l => `<div class="req-row"><b>${esc(partner(l).name)}</b><span class="muted">${ROLE[partner(l).role] || ''} يطلب الربط بك</span>
         <button class="btn small primary" data-accept="${l.id}">اقبل</button><button class="btn small" data-unlink="${l.id}">ارفض</button></div>`).join('')}` : ''; },
+    next: () => { const nx = nextMeet(); if (!nx) return '';
+      const live = new Date(nx.starts_at).getTime() - Date.now() < 30 * 6e4;
+      return `<div class="next-meet"><span>اللقاء القادم</span><b>${fmtWhen(nx.starts_at)}</b><em>${untilText(nx.starts_at)}</em>${nx.surahs.length ? `<small>${surahsText(nx.surahs)}</small>` : ''}
+        ${nx.surahs.length ? `<a class="btn small${live ? ' on' : ''}" href="#/board/${nx.surahs[0]}" data-start="${nx.id}">ابدأ اللقاء</a>` : ''}</div>`; },
+    who: () => { const acc = accepted(); if (A.me.role !== 'teacher' || acc.length < 2) return '';
+      return `<span class="muted small">الطالب:</span>${[['all', 'الكل'], ...acc.map(l => [String(l.id), partner(l).name])].map(([v, n]) => `<button type="button" class="chip-btn${who === v ? ' on' : ''}" data-who="${v}">${esc(n)}</button>`).join('')}`; },
+    tabs: () => { const isT = A.me.role === 'teacher', ts = A.tasks.filter(forWho);
+      const need = ts.filter(t => isT ? t.status === 'ready' : ['assigned', 'redo'].includes(t.status)).length, open = ts.filter(t => t.status !== 'approved').length;
+      const up = A.meets.filter(forWho).filter(m => m.status === 'planned' && new Date(m.starts_at) > Date.now()).length;
+      const req = A.links.filter(l => l.status === 'pending' && l.requested_by !== A.user.id).length;
+      const n = { tasks: need ? `<em title="${isT ? 'تنتظر تقييمك' : 'مطلوبة منك'}">${AR(need)}</em>` : open ? `<small>${AR(open)}</small>` : '', meets: up ? `<small>${AR(up)}</small>` : '', progress: '', links: req ? `<em>${AR(req)}</em>` : '' };
+      return Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-ctab="${k}">${v}${n[k]}</button>`).join(''); },
     links: () => { const isT = A.me.role === 'teacher', acc = accepted(), out = A.links.filter(l => l.status === 'pending' && l.requested_by === A.user.id);
+      const box = `<div class="link-box"><div><b>رابط الربط الخاص بك</b><p class="muted small">أرسله إلى ${isT ? 'طالبك' : 'معلّمك'}؛ يفتحه ويسجّل الدخول، ثم تقبل طلبه هنا مرة واحدة.</p></div>
+          <button class="btn small primary" data-copylink>انسخ الرابط</button></div>`;
       return `<h2>${isT ? 'طلابي' : 'معلّمي'}</h2>
         ${acc.length ? `<div class="people">${acc.map(l => `<div class="person"><div class="avatar sm">${esc((partner(l).name || '؟').charAt(0))}</div><b>${esc(partner(l).name)}</b><button class="btn small ghost" data-unlink="${l.id}" title="إلغاء الربط">إلغاء الربط</button></div>`).join('')}</div>
           <p class="muted small">سبورات السور مشتركة بينكم تلقائيًا — افتح أي سورة ثم «السبورة».</p>` : `<p class="muted">لا ربط بعد.</p>`}
         ${out.map(l => `<p class="muted small">أرسلت طلب ربط إلى <b>${esc(partner(l).name)}</b> — بانتظار القبول. <button class="link-btn" data-unlink="${l.id}">إلغاء</button></p>`).join('')}
-        <div class="link-box"><div><b>رابط الربط الخاص بك</b><p class="muted small">أرسله إلى ${isT ? 'طالبك' : 'معلّمك'}؛ يفتحه ويسجّل الدخول، ثم تقبل طلبه هنا مرة واحدة.</p></div>
-          <button class="btn small primary" data-copylink>انسخ الرابط</button></div>`; },
-    open: () => { const isT = A.me.role === 'teacher', list = A.tasks.filter(t => t.status !== 'approved');
-      // للمعلّم: ما ينتظر التسميع أولًا
-      const order = { ready: 0, redo: 1, assigned: 2 }; if (isT) list.sort((a, b) => order[a.status] - order[b.status]);
+        ${acc.length ? `<details class="link-more"><summary>${isT ? 'ربط طالب آخر' : 'ربط معلّم آخر'}</summary>${box}</details>` : box}`; },
+    open: () => { const isT = A.me.role === 'teacher', list = A.tasks.filter(forWho).filter(t => t.status !== 'approved');
+      // الأهم أولًا: للمعلّم ما ينتظر التسميع، وللطالب ما أُعيد ثم المطلوب
+      const order = isT ? { ready: 0, redo: 1, assigned: 2 } : { redo: 0, assigned: 1, ready: 2 }; list.sort((a, b) => order[a.status] - order[b.status]);
       return `<h2>${isT ? 'المهام الجارية' : 'مهامي'} ${list.length ? `<small>(${AR(list.length)})</small>` : ''}</h2>
-        ${list.length ? `<ul class="tasks">${list.map(t => taskRow(t, isT)).join('')}</ul>` : `<p class="muted">${isT ? 'لا مهام جارية.' : accepted().length ? 'لا مهام الآن — أحسنت!' : 'بعد الربط بمعلّمك تظهر مهامك هنا.'}</p>`}`; },
-    done: () => { const isT = A.me.role === 'teacher', list = A.tasks.filter(t => t.status === 'approved');
+        ${list.length ? `<ul class="tasks">${list.map(t => taskRow(t, isT)).join('')}</ul>` : `<p class="muted">${isT ? 'لا مهام جارية.' : 'لا مهام الآن — أحسنت!'}</p>`}`; },
+    done: () => { const isT = A.me.role === 'teacher', list = A.tasks.filter(forWho).filter(t => t.status === 'approved');
       return list.length ? `<h2>${isT ? 'أُنجزت' : 'أنجزتها'} <small>(${AR(list.length)})</small></h2><ul class="tasks">${list.map(t => taskRow(t, isT)).join('')}</ul>` : ''; },
     meets: () => meetsHTML(),
+    progress: () => { const isT = A.me.role === 'teacher', acc = accepted().filter(l => who === 'all' || l.id === +who);
+      return acc.map(l => progCard(l, isT)).join(''); },
   };
   const STATUS_T = { assigned: 'بانتظار الطالب', ready: 'جاهز للتسميع', approved: 'أحسنت ✓', redo: 'أُعيدت للمراجعة' };
   function taskRow(t, isT) {
@@ -303,39 +384,48 @@
 
   function homeHTML() {
     const isT = A.me.role === 'teacher', acc = accepted();
-    const studentSel = name => acc.length > 1 ? `<label class="dlg-field">${isT ? 'الطالب' : 'المعلّم'}<select name="${name}">${acc.map(l => `<option value="${l.id}">${esc(partner(l).name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="${name}" value="${acc[0].id}">`;
-    const nowLocal = (() => { const d = new Date(Date.now() + 864e5); d.setMinutes(0, 0, 0); d.setHours(20); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); })();
-    return `<div class="circle-page" data-uid="${A.user.id}" data-role="${A.me.role}" data-linked="${acc.length}">
+    const studentSel = name => acc.length > 1 ? `<label class="dlg-field">${isT ? 'الطالب' : 'المعلّم'}<select name="${name}">${acc.map(l => `<option value="${l.id}" ${String(l.id) === who ? 'selected' : ''}>${esc(partner(l).name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="${name}" value="${acc[0].id}">`;
+    const head = `<div class="circle-page" data-uid="${A.user.id}" data-role="${A.me.role}" data-linked="${acc.length}">
       <section class="card circle-me" data-part="me"></section>
-      <section class="card circle-req" data-part="req"></section>
-      <section class="card circle-links" data-part="links"></section>
-      ${acc.length ? `
-      <section class="card circle-meets"><h2>المواعيد</h2><div data-part="meets"></div>
-        <details class="meet-new"><summary class="btn small primary">+ حدّد لقاء</summary>
-        <form class="meet-form">
-          ${studentSel('link')}
-          <label class="dlg-field">اليوم والساعة<input type="datetime-local" name="at" required value="${nowLocal}"></label>
-          <label class="dlg-field">المدة<select name="minutes">${[30, 45, 60, 90].map(m => `<option value="${m}" ${m === 45 ? 'selected' : ''}>${AR(m)} دقيقة</option>`).join('')}</select></label>
-          <label class="dlg-field">التكرار<select name="repeat"><option value="1">مرة واحدة</option><option value="4">كل أسبوع — ٤ أسابيع</option><option value="8">كل أسبوع — ٨ أسابيع</option><option value="12">كل أسبوع — ١٢ أسبوعًا</option></select></label>
-          <div class="dlg-field wide">سور اللقاء (اختياري)${surahPick('msurah')}</div>
-          <label class="dlg-field wide">ملاحظة (اختياري)<input name="note" maxlength="2000" placeholder="مثلًا: مراجعة الغنة ثم تلاوة جديدة"></label>
-          <button class="btn primary">احفظ الموعد</button>
-        </form></details>
-      </section>` : ''}
-      ${isT && acc.length ? `
-      <section class="card circle-tasks"><h2>مهمة جديدة</h2>
-        <form class="task-form">
+      <section class="card circle-req" data-part="req"></section>`;
+    if (!acc.length) return head + `<section class="card circle-links" data-part="links"></section>
+      <section class="card"><h2>${isT ? 'المهام والمواعيد' : 'مهامي ومواعيدي'}</h2><p class="muted">${isT ? 'بعد ربط طالب بك يمكنك أن تضع له مهامًا وتحدّد مواعيد اللقاءات وترى تقدّمه هنا.' : 'بعد الربط بمعلّمك تظهر هنا مهامك ومواعيد لقاءاتكما وتقدّمك.'}</p></section></div>`;
+    return head + `
+      <div data-part="next"></div>
+      <div class="who-bar" data-part="who"></div>
+      <div class="ctabs" role="tablist" data-part="tabs"></div>
+      <div data-tabpane="tasks">
+        ${isT ? `<details class="task-new"><summary class="btn primary">+ مهمة جديدة</summary>
+        <section class="card circle-tasks"><form class="task-form">
           ${studentSel('link')}
           <label class="dlg-field">النوع<select name="kind">${Object.entries(KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-          <label class="dlg-field">الموعد<input type="date" name="due" min="${today()}"></label>
+          <div class="dlg-field">الموعد${dateField('due', '', { min: today(), optional: true, ph: 'بلا موعد' })}</div>
           <div class="dlg-field wide">السور (اختر سورة أو أكثر)${surahPick('surah')}</div>
           <label class="dlg-field wide">العنوان<input name="title" maxlength="200" placeholder="يُكتب تلقائيًا إن تركته، مثل: تلاوة سور الناس والفلق"></label>
           <label class="dlg-field wide">توجيه (اختياري)<input name="note" maxlength="2000" placeholder="مثلًا: انتبه للقلقلة في «الفلق» و«وقب»"></label>
           <button class="btn primary">أضف المهمة</button>
-        </form>
-      </section>` : isT ? '<section class="card"><h2>المهام والمواعيد</h2><p class="muted">بعد ربط طالب بك يمكنك أن تضع له مهامًا وتحدّد مواعيد اللقاءات هنا.</p></section>' : ''}
-      <section class="card circle-tasks" data-part="open"></section>
-      <section class="card circle-tasks" data-part="done"></section>
+        </form></section></details>` : ''}
+        <section class="card circle-tasks" data-part="open"></section>
+        <section class="card circle-tasks" data-part="done"></section>
+      </div>
+      <div data-tabpane="meets">
+        <section class="card circle-meets"><div class="meets-head"><h2>المواعيد</h2>
+          <details class="meet-new"><summary class="btn small primary">+ حدّد لقاء</summary>
+          <form class="meet-form">
+            ${studentSel('link')}
+            <div class="dlg-field">اليوم${dateField('day', dayKey(new Date(Date.now() + 864e5)), { min: today() })}</div>
+            <label class="dlg-field">الساعة${timeField('time', '20:00')}</label>
+            <label class="dlg-field">المدة<select name="minutes">${[30, 45, 60, 90].map(m => `<option value="${m}" ${m === 45 ? 'selected' : ''}>${AR(m)} دقيقة</option>`).join('')}</select></label>
+            <label class="dlg-field">التكرار<select name="repeat"><option value="1">مرة واحدة</option><option value="4">كل أسبوع — ٤ أسابيع</option><option value="8">كل أسبوع — ٨ أسابيع</option><option value="12">كل أسبوع — ١٢ أسبوعًا</option></select></label>
+            <div class="dlg-field wide">سور اللقاء (اختياري)${surahPick('msurah')}</div>
+            <label class="dlg-field wide">ملاحظة (اختياري)<input name="note" maxlength="2000" placeholder="مثلًا: مراجعة الغنة ثم تلاوة جديدة"></label>
+            <button class="btn primary">احفظ الموعد</button>
+          </form></details></div>
+          <div data-part="meets"></div>
+        </section>
+      </div>
+      <div data-tabpane="progress" data-part="progress"></div>
+      <div data-tabpane="links"><section class="card circle-links" data-part="links"></section></div>
     </div>`;
   }
   // ملف تقويم (.ics) يُفتح في تقويم الهاتف أو الحاسوب
@@ -349,56 +439,63 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'لقاء-ترتيل.ics'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+  const run = async (p, ok) => { const r = await p; if (r && r.error) { toast(errMsg(r.error), 3500); return false; } if (ok) toast(ok); await refresh(); return true; };
+  const linkOf = id => A.links.find(l => l.id === +id);
+  // كل الأزرار (في الصفحة وفي القوائم المنبثقة) تمرّ من هنا
+  async function act(b, e) {
+    const d = b.dataset;
+    if ('signout' in d) { unsubscribe(); await sb.auth.signOut(); toast('خرجت من الحساب'); }
+    else if ('copylink' in d) T.copyText(linkUrl(), `نُسخ رابط الربط — أرسله إلى ${A.me.role === 'teacher' ? 'طالبك' : 'معلّمك'}`);
+    else if ('editMe' in d) {
+      const f = await T.dialogBox({ title: 'تعديل الحساب', ok: 'حفظ', body: `<label class="dlg-field">الاسم<input name="name" value="${esc(A.me.name)}" maxlength="40" required></label>
+        <div class="dlg-field">أنا<div class="role-pick">${Object.entries(ROLE).map(([k, v]) => `<label><input type="radio" name="role" value="${k}" ${A.me.role === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>` });
+      if (f) run(sb.from('profiles').update({ name: f.get('name').trim(), role: f.get('role') }).eq('id', A.user.id), 'حُفظ');
+    }
+    else if (d.ctab) { setTab(d.ctab); if (d.ctab === 'meets') draw(); }
+    else if (d.who) { who = d.who; const mf = $$('select[name=link]', app); if (who !== 'all') mf.forEach(s => s.value = who); draw(); }
+    else if (d.accept) run(sb.rpc('accept_link', { link_id: +d.accept }), 'تمّ الربط — أصبحت السبورات مشتركة بينكما');
+    else if (d.unlink) { if (await T.dialogBox({ title: 'إلغاء الربط؟', body: '<p>لن تعودا مرتبطين، وتبقى المهام السابقة محفوظة.</p>', ok: 'ألغِ الربط', danger: true })) run(sb.from('links').delete().eq('id', +d.unlink), 'أُلغي الربط'); }
+    else if (d.ready) { b.disabled = true; run(sb.rpc('set_task_ready', { task_id: +d.ready, ready: d.v === '1' }), d.v === '1' ? 'أُبلغ معلّمك أنك جاهز' : 'تراجعت'); }
+    else if (d.grade) {
+      const t = A.tasks.find(x => x.id === +d.grade), good = d.to === 'approved';
+      const f = await T.dialogBox({ title: good ? 'أحسنت ✓' : 'تحتاج مراجعة', ok: good ? 'اعتمد «أحسنت»' : 'أعدها للمراجعة', body: `<p><b>${esc(t.title)}</b></p>
+        <label class="dlg-field">ملاحظة للطالب (اختياري)<input name="fb" value="${esc(t.feedback)}" maxlength="2000" placeholder="${good ? 'مثلًا: قلقلة ممتازة' : 'مثلًا: راجع الغنة في «الناس»'}"></label>` });
+      if (f) run(sb.from('tasks').update({ status: d.to, feedback: (f.get('fb') || '').trim(), updated_at: new Date().toISOString() }).eq('id', t.id).select('id').single(),
+        good ? 'سُجّل «أحسنت ✓» — انتقلت المهمة إلى «أُنجزت»' : 'أُعيدت المهمة إلى الطالب للمراجعة');
+    }
+    else if (d.deltask) { if (await T.dialogBox({ title: 'حذف المهمة؟', body: '', ok: 'احذف', danger: true })) run(sb.from('tasks').delete().eq('id', +d.deltask), 'حُذفت المهمة'); }
+    else if (d.calnav) { calTouched = true; calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +d.calnav, 1); calDay = null; draw(); }
+    else if ('calday' in d) {
+      calDay = d.calday && calDay !== d.calday ? d.calday : null; draw();
+      const mf = $('.meet-form', app); if (calDay && mf && calDay >= today()) setDp($('[data-dp=day]', mf), calDay);
+    }
+    else if ('dpopen' in d) { if (e) e.stopPropagation(); openDp(b.closest('.dp')); }
+    else if (d.meetmenu) { if (e) e.stopPropagation(); meetMenu(b, A.meets.find(x => x.id === +d.meetmenu)); }
+    else if (d.meet) run(sb.from('meetings').update({ status: d.to }).eq('id', +d.meet), d.to === 'done' ? 'سُجّل اللقاء — تمّ ✓' : d.to === 'cancelled' ? 'أُلغي اللقاء' : 'أُعيد الموعد');
+    else if (d.delmeet) { if (await T.dialogBox({ title: 'حذف الموعد؟', body: '', ok: 'احذف', danger: true })) run(sb.from('meetings').delete().eq('id', +d.delmeet), 'حُذف الموعد'); }
+    else if (d.ics) downloadIcs(A.meets.find(x => x.id === +d.ics));
+  }
   function bindHome() {
-    const run = async (p, ok) => { const r = await p; if (r && r.error) { toast(errMsg(r.error), 3500); return false; } if (ok) toast(ok); await refresh(); return true; };
-    const linkOf = id => A.links.find(l => l.id === +id);
-    // نقرات الأجزاء المتجدّدة: تفويض واحد على الصفحة
-    app.onclick = async e => {
-      const b = e.target.closest('button, [data-calday]'); if (!b || !app.contains(b)) return;
-      const d = b.dataset;
-      if ('signout' in d) { unsubscribe(); await sb.auth.signOut(); toast('خرجت من الحساب'); }
-      else if ('copylink' in d) T.copyText(linkUrl(), `نُسخ رابط الربط — أرسله إلى ${A.me.role === 'teacher' ? 'طالبك' : 'معلّمك'}`);
-      else if ('editMe' in d) {
-        const f = await T.dialogBox({ title: 'تعديل الحساب', ok: 'حفظ', body: `<label class="dlg-field">الاسم<input name="name" value="${esc(A.me.name)}" maxlength="40" required></label>
-          <div class="dlg-field">أنا<div class="role-pick">${Object.entries(ROLE).map(([k, v]) => `<label><input type="radio" name="role" value="${k}" ${A.me.role === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>` });
-        if (f) run(sb.from('profiles').update({ name: f.get('name').trim(), role: f.get('role') }).eq('id', A.user.id), 'حُفظ');
-      }
-      else if (d.accept) run(sb.rpc('accept_link', { link_id: +d.accept }), 'تمّ الربط — أصبحت السبورات مشتركة بينكما');
-      else if (d.unlink) { if (await T.dialogBox({ title: 'إلغاء الربط؟', body: '<p>لن تعودا مرتبطين، وتبقى المهام السابقة محفوظة.</p>', ok: 'ألغِ الربط', danger: true })) run(sb.from('links').delete().eq('id', +d.unlink), 'أُلغي الربط'); }
-      else if (d.ready) { b.disabled = true; run(sb.rpc('set_task_ready', { task_id: +d.ready, ready: d.v === '1' }), d.v === '1' ? 'أُبلغ معلّمك أنك جاهز' : 'تراجعت'); }
-      else if (d.grade) {
-        const t = A.tasks.find(x => x.id === +d.grade), good = d.to === 'approved';
-        const f = await T.dialogBox({ title: good ? 'أحسنت ✓' : 'تحتاج مراجعة', ok: good ? 'اعتمد «أحسنت»' : 'أعدها للمراجعة', body: `<p><b>${esc(t.title)}</b></p>
-          <label class="dlg-field">ملاحظة للطالب (اختياري)<input name="fb" value="${esc(t.feedback)}" maxlength="2000" placeholder="${good ? 'مثلًا: قلقلة ممتازة' : 'مثلًا: راجع الغنة في «الناس»'}"></label>` });
-        if (f) run(sb.from('tasks').update({ status: d.to, feedback: (f.get('fb') || '').trim(), updated_at: new Date().toISOString() }).eq('id', t.id).select('id').single(),
-          good ? 'سُجّل «أحسنت ✓» — انتقلت المهمة إلى «أُنجزت»' : 'أُعيدت المهمة إلى الطالب للمراجعة');
-      }
-      else if (d.deltask) { if (await T.dialogBox({ title: 'حذف المهمة؟', body: '', ok: 'احذف', danger: true })) run(sb.from('tasks').delete().eq('id', +d.deltask), 'حُذفت المهمة'); }
-      else if (d.calnav) { calTouched = true; calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +d.calnav, 1); calDay = null; draw(); }
-      else if ('calday' in d) {
-        calDay = d.calday && calDay !== d.calday ? d.calday : null; draw();
-        const mf = $('.meet-form', app); if (calDay && mf && mf.at) { mf.at.value = calDay + 'T' + (mf.at.value.split('T')[1] || '20:00'); }
-      }
-      else if (d.meet) run(sb.from('meetings').update({ status: d.to }).eq('id', +d.meet), d.to === 'done' ? 'سُجّل اللقاء — تمّ ✓' : d.to === 'cancelled' ? 'أُلغي اللقاء' : 'أُعيد الموعد');
-      else if (d.delmeet) { if (await T.dialogBox({ title: 'حذف الموعد؟', body: '', ok: 'احذف', danger: true })) run(sb.from('meetings').delete().eq('id', +d.delmeet), 'حُذف الموعد'); }
-      else if (d.ics) downloadIcs(A.meets.find(x => x.id === +d.ics));
-    };
+    app.onclick = e => { const b = e.target.closest('button, [data-calday]'); if (b && app.contains(b)) act(b, e); };
     const tf = $('.task-form', app);
     if (tf) tf.onsubmit = async e => {
       e.preventDefault(); const d = new FormData(tf), list = pickedSurahs(tf, 'surah'), l = linkOf(d.get('link'));
       const title = (d.get('title') || '').trim() || `${KIND[d.get('kind')]}${list.length ? ' ' + surahsText(list) : ''}`;
       const btn = $('button.btn.primary', tf); btn.disabled = true;
-      if (await run(sb.from('tasks').insert({ teacher_id: A.user.id, student_id: l.student_id, kind: d.get('kind'), surahs: list, due: d.get('due') || null, title, note: (d.get('note') || '').trim() }), 'أُضيفت المهمة')) tf.reset();
+      if (await run(sb.from('tasks').insert({ teacher_id: A.user.id, student_id: l.student_id, kind: d.get('kind'), surahs: list, due: d.get('due') || null, title, note: (d.get('note') || '').trim() }), 'أُضيفت المهمة')) {
+        tf.reset(); setDp($('[data-dp=due]', tf), ''); if (who !== 'all' && tf.link.tagName === 'SELECT') tf.link.value = who; }
       btn.disabled = false;
     };
     const mf = $('.meet-form', app);
     if (mf) mf.onsubmit = async e => {
-      e.preventDefault(); const d = new FormData(mf), l = linkOf(d.get('link')), start = new Date(d.get('at'));
-      if (isNaN(start)) { toast('اختر اليوم والساعة'); return; }
+      e.preventDefault(); const d = new FormData(mf), l = linkOf(d.get('link')), start = new Date(d.get('day') + 'T' + d.get('time') + ':00');
+      if (!d.get('day') || isNaN(start)) { toast('اختر اليوم والساعة'); return; }
       const rows = Array.from({ length: +d.get('repeat') }, (_, i) => ({ teacher_id: l.teacher_id, student_id: l.student_id, created_by: A.user.id,
         starts_at: new Date(start.getTime() + i * 7 * 864e5).toISOString(), minutes: +d.get('minutes'), surahs: pickedSurahs(mf, 'msurah'), note: (d.get('note') || '').trim() }));
       const btn = $('button.btn.primary', mf); btn.disabled = true;
-      if (await run(sb.from('meetings').insert(rows), rows.length > 1 ? `حُفظت ${AR(rows.length)} مواعيد أسبوعية` : 'حُفظ الموعد')) { mf.reset(); mf.closest("details").open = false; calTouched = true; calMonth = new Date(start.getFullYear(), start.getMonth(), 1); draw(); }
+      if (await run(sb.from('meetings').insert(rows), rows.length > 1 ? `حُفظت ${AR(rows.length)} مواعيد أسبوعية` : 'حُفظ الموعد')) {
+        mf.reset(); setDp($('[data-dp=day]', mf), dayKey(new Date(Date.now() + 864e5))); mf.closest('details').open = false;
+        calTouched = true; calMonth = new Date(start.getFullYear(), start.getMonth(), 1); draw(); }
       btn.disabled = false;
     };
   }
