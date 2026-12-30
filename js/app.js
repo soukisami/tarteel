@@ -257,17 +257,21 @@
   }
 
   /* ───────────── نص السورة ───────────── */
+  function shownRules(o, vis, wajh) {
+    let shown = vis.filter(r => o.rules.includes(r));
+    if (wajh === 'iskan' && shown.length > 1 && shown.includes('sl')) shown = shown.filter(r => r !== 'sl').concat('sl');
+    return shown;
+  }
   function quranHTML(s) {
     const { mode, wajh } = state.settings;
     const vis = visibleRules(s, mode);
     const segs = segsFor(s, wajh);
     return segs.map((ayah, ai) => `<span class="ayah" data-a="${ai}">` + ayah.map((o, si) => {
       if (!o.rules.length) return esc(o.text);
-      let shown = vis.filter(r => o.rules.includes(r));
-      if (wajh === 'iskan' && shown.length > 1 && shown.includes('sl')) shown = shown.filter(r => r !== 'sl').concat('sl');
+      const shown = shownRules(o, vis, wajh);
       const c = shown.length ? RULES[shown[0]].color : '';
       return `<span class="t${shown.length ? '' : ' plain'}" data-k="${ai}:${si}" data-r="${o.rules.join(' ')}" style="--c:${c || 'inherit'}">${esc(o.text)}</span>`;
-    }).join('') + `</span> <span class="amark" data-a="${ai}" title="استمع للآية ${AR(ai + 1)}">${AYAH_MARK}<i>${AR(ai + 1)}</i></span> `).join('');
+    }).join('') + `</span> <span class="amark" data-a="${ai}" title="استمع للآية ${AR(ai + 1)} — بالزر الأيمن: مزيد من الخيارات">${AYAH_MARK}<i>${AR(ai + 1)}</i></span> `).join('');
   }
 
   const countWord = n => n === 1 ? 'موضع واحد' : n === 2 ? 'موضعان' : n <= 10 ? `${AR(n)} مواضع` : `${AR(n)} موضعًا`;
@@ -646,6 +650,10 @@
                 <div class="seg"><button data-wajh="iskan" class="${wajh === 'iskan' ? 'on' : ''}">إسكان</button><button data-wajh="silah" class="${wajh === 'silah' ? 'on' : ''}">صلة</button></div>
                 <div class="seg"><button data-size="-1" title="تصغير الخط">أ−</button><button data-size="1" title="تكبير الخط">أ+</button></div>
               </div>
+              <div class="tool-group">
+                <button class="btn small" data-board title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</button>
+                <button class="btn small" data-invite title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
+              </div>
             </div>
             ${playerHTML(s)}
             <div class="surah-frame">
@@ -704,6 +712,12 @@
       const t = e.target.closest('.t'); if (!t) return;
       showPopover(t, s);
     };
+    $('#quran').oncontextmenu = e => {
+      const m = e.target.closest('.amark'); if (!m) return;
+      e.preventDefault(); showAyahMenu(s, +m.dataset.a, e.clientX, e.clientY);
+    };
+    $('[data-board]').onclick = () => openBoard(s.n);
+    $('[data-invite]').onclick = () => copyText(inviteLink(), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
     bindNotes(s);
   }
   function rerender() {
@@ -769,6 +783,125 @@
   const hidePopover = () => { $('#popover').hidden = true; };
   document.addEventListener('click', e => { if (!e.target.closest('#popover') && !e.target.closest('.quran .t')) hidePopover(); });
   window.addEventListener('scroll', hidePopover, { passive: true });
+
+  /* ───────────── السبورة المشتركة (Excalidraw) ─────────────
+   * لكل سورة غرفة رسم حيّة على excalidraw.com (مشفّرة من طرف إلى طرف).
+   * الغرفة مشتقّة من «رمز الحلقة» + رقم السورة، فمن يملك الرمز نفسه يفتح الغرف نفسها.
+   * يُنشأ الرمز عند أول استعمال، ويُنقل إلى المعلّم عبر «رابط الدعوة» (#/join/الرمز). */
+  const BOARD = 'https://excalidraw.com/';
+  const SITE = HOSTED ? location.origin + location.pathname : 'https://soukisami.github.io/tarteel/';
+  const boardIco = '<svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const copyIco = '<svg viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const hex = b => b.toString(16).padStart(2, '0');
+  function boardCode() {
+    if (!state.settings.boardCode) { state.settings.boardCode = [...crypto.getRandomValues(new Uint8Array(12))].map(hex).join(''); save(); }
+    return state.settings.boardCode;
+  }
+  const inviteLink = () => `${SITE}#/join/${boardCode()}`;
+  async function sha(str) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))); }
+  async function boardUrl(n) {
+    const c = boardCode();
+    const room = [...(await sha(`tarteel-room|${c}|${n}`)).slice(0, 10)].map(hex).join('');
+    const key = btoa(String.fromCharCode(...(await sha(`tarteel-key|${c}|${n}`)).slice(0, 16))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `${BOARD}#room=${room},${key}`;
+  }
+  // نافذة مسمّاة لكل سورة: فتحها مرة أخرى يعيد إظهار التبويب نفسه بدل فتح تبويب جديد
+  async function openBoard(n) {
+    if (!crypto.subtle) { toast('السبورة تحتاج اتصالًا آمنًا (https)'); return null; }
+    const w = window.open(await boardUrl(n), 'tarteel-board-' + n);
+    if (!w) toast('منع المتصفح فتح السبورة — اسمح بالنوافذ المنبثقة لهذا الموقع', 4000);
+    return w;
+  }
+  function joinBoard(code) {
+    location.replace('#/');
+    if (!/^[0-9a-f]{24}$/.test(code || '')) { toast('رابط الدعوة غير صحيح'); return; }
+    const old = state.settings.boardCode;
+    if (old && old !== code && !confirm('لديك سبورات سابقة برمز آخر. هل تريد الانتقال إلى سبورات هذا الرابط؟')) return;
+    state.settings.boardCode = code; save();
+    toast('تم الانضمام: أصبحت سبورات السور مشتركة بينكما', 3500);
+  }
+
+  // رسم الآية صورةً بألوان العرض الحالي: HTML داخل SVG ← لوحة رسم ← PNG
+  let fontP = null;
+  function quranFont() {
+    return fontP ||= new Promise((ok, no) => {
+      if (window.QURAN_FONT_B64) return ok(window.QURAN_FONT_B64);
+      const sc = document.createElement('script'); sc.src = 'js/font-quran.js';
+      sc.onload = () => ok(window.QURAN_FONT_B64); sc.onerror = () => { fontP = null; no(new Error('font')); };
+      document.head.append(sc);
+    });
+  }
+  const IMG_CSS = `.card{display:inline-block;box-sizing:border-box;max-width:960px;padding:18px 30px 22px;background:#fffdf7;border:3px solid #d9b45a;border-radius:22px;
+    direction:rtl;text-align:center;color:#1f2937;font-family:'QImg','AmiriQuran',serif}
+    .txt{font-size:44px;line-height:2.1}.cap{font-size:22px;color:#8a6d1f;line-height:1.6}`;
+  function ayahCardHTML(s, ai) {
+    const { mode, wajh } = state.settings;
+    const vis = visibleRules(s, mode);
+    const body = segsFor(s, wajh)[ai].map(o => {
+      const sh = shownRules(o, vis, wajh);
+      return sh.length ? `<span style="color:${RULES[sh[0]].color}">${esc(o.text)}</span>` : esc(o.text);
+    }).join('');
+    return `<div class="card"><div class="cap">سورة ${esc(s.name)} — الآية ${AR(ai + 1)}</div><div class="txt">${body} \uFD3F${AR(ai + 1)}\uFD3E</div></div>`;
+  }
+  async function ayahPNG(s, ai) {
+    const font = await quranFont();
+    const html = ayahCardHTML(s, ai);
+    // القياس في الصفحة نفسها (بالخط نفسه) لمعرفة أبعاد الصورة
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden';
+    probe.innerHTML = `<style>${IMG_CSS.replace(/\.(card|txt|cap)/g, '.probe-$1')}</style>` + html.replace(/class="(card|txt|cap)"/g, 'class="probe-$1"');
+    document.body.append(probe);
+    await document.fonts.ready;
+    const box = probe.lastElementChild.getBoundingClientRect();
+    const w = Math.ceil(box.width) + 2, h = Math.ceil(box.height) + 2; probe.remove();
+    const sc = 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * sc}" height="${h * sc}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml"><style>@font-face{font-family:'QImg';src:url(data:font/woff2;base64,${font}) format('woff2')}${IMG_CSS}</style>${html}</div></foreignObject></svg>`;
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await img.decode();
+    const cv = document.createElement('canvas'); cv.width = w * sc; cv.height = h * sc;
+    cv.getContext('2d').drawImage(img, 0, 0);
+    return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('png')), 'image/png'));
+  }
+  async function addToBoard(s, ai) {
+    const png = ayahPNG(s, ai);
+    try {
+      // يُستدعى write فورًا (داخل نقرة المستخدم) مع وعد بالصورة — شرط Safari
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    } catch (e) {
+      // لا حافظة صور: نحفظ الصورة ملفًّا ليسحبها إلى السبورة
+      try {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await png);
+        a.download = `سورة-${s.name}-الآية-${ai + 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        toast('حُفظت صورة الآية — اسحبها إلى السبورة', 4000);
+      } catch (e2) { toast('تعذّر تجهيز صورة الآية'); }
+      return;
+    }
+    await openBoard(s.n);
+    toast('نُسخت الآية — في السبورة اضغط Ctrl+V (أو «لصق») لإضافتها', 5000);
+  }
+  async function copyText(t, msg) {
+    try { await navigator.clipboard.writeText(t); toast(msg, 3500); }
+    catch (e) { prompt('انسخ:', t); }
+  }
+  function showAyahMenu(s, ai, x, y) {
+    const pop = $('#popover');
+    pop.innerHTML = `<div class="menu" role="menu"><div class="menu-h">الآية ${AR(ai + 1)}</div>
+      <button role="menuitem" data-act="board">${boardIco}<span>أضف إلى السبورة<small>صورة بألوان العرض الحالي</small></span></button>
+      ${RECS.length ? `<button role="menuitem" data-act="listen">${playIco}<span>استمع للآية</span></button>` : ''}
+      <button role="menuitem" data-act="copy">${copyIco}<span>انسخ نص الآية</span></button></div>`;
+    pop.hidden = false;
+    const pw = 240; pop.style.width = pw + 'px';
+    const ph = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, x - pw)) + 'px';
+    pop.style.top = Math.max(8, Math.min(innerHeight - ph - 8, y)) + 'px';
+    const act = { board: () => addToBoard(s, ai), listen: () => playRange(s.n, ai, ai),
+      copy: () => copyText(segsFor(s, state.settings.wajh)[ai].map(o => o.text).join('') + ` \uFD3F${AR(ai + 1)}\uFD3E [${s.name}]`, 'نُسخ نص الآية') };
+    $$('[data-act]', pop).forEach(b => b.onclick = () => { hidePopover(); act[b.dataset.act](); });
+    $('[data-act]', pop).focus();
+  }
+  document.addEventListener('contextmenu', e => { if (!e.target.closest('.quran .amark')) hidePopover(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePopover(); });
 
   function toggleEditor(s) {
     const box = $('#editor');
@@ -896,7 +1029,7 @@
 
   /* ───────────── عام ───────────── */
   let toastT;
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1800); }
+  function toast(msg, ms = 1800) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
   function applySettings() {
     const { size, theme } = state.settings;
     if (size) document.documentElement.style.setProperty('--quran-size', size + 'px');
@@ -921,6 +1054,7 @@
     else if (parts[0] === 'rule') renderRule(parts[1]);
     else if (parts[0] === 'notes') renderNotes();
     else if (parts[0] === 'mark') renderMark(parts[1]);
+    else if (parts[0] === 'join') joinBoard(parts[1]);
     else renderHome();
   }
   let lastPath = '';

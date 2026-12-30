@@ -457,3 +457,11 @@ a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
   .journey::before { inset-inline-start: 25px; }
   .editor .grid { grid-template-columns: 1fr; }
 }
+
+/* قائمة الآية (الزر الأيمن) */
+.popover .menu { display: grid; gap: 2px; margin: -4px; }
+.popover .menu-h { font-size: 12px; font-weight: 700; color: var(--ink3); padding: 2px 10px 4px; }
+.popover .menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; border: 0; background: transparent; color: var(--ink); padding: 8px 10px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.popover .menu button:hover, .popover .menu button:focus-visible { background: var(--bg2); outline: none; }
+.popover .menu button svg { width: 18px; height: 18px; flex: none; fill: currentColor; color: var(--primary); }
+.popover .menu button small { display: block; font-size: 11px; font-weight: 600; color: var(--ink3); }
