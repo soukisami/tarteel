@@ -95,6 +95,7 @@
     try { await load(); } catch (e) { /* يبقى ما لدينا */ }
     if (before) notifyChanges(before);
     badge(); if (location.hash.startsWith('#/circle')) draw();
+    fill();
   }
   // تنبيه بما غيّره الطرف الآخر (عند التحديث المباشر)
   const snapshot = () => ({ tasks: new Map(A.tasks.map(t => [t.id, t.status])), meets: new Set(A.meets.map(m => m.id + ':' + m.status + ':' + m.starts_at)), links: new Map(A.links.map(l => [l.id, l.status])) });
@@ -516,6 +517,47 @@
     location.replace('#/circle'); await refresh();
   }
 
+  /* ── خارج «حلقتي»: مهمتك ولقاؤك في الرئيسية، ومهام السورة في صفحتها ── */
+  const dueText = t => !t.due ? '' : t.due < today() && ['assigned', 'redo'].includes(t.status) ? '<span class="late">متأخرة</span>' : 'قبل ' + fmtDay(t.due);
+  const linkedOk = () => A.me && accepted().length;
+  const firstMeet = () => { const now = Date.now(); return A.meets.find(x => x.status === 'planned' && new Date(x.starts_at).getTime() + x.minutes * 6e4 > now); };
+  function homeSlot() {
+    if (!linkedOk()) return '';
+    const isT = A.me.role === 'teacher', open = A.tasks.filter(t => t.status !== 'approved'), nx = firstMeet(), parts = [];
+    if (isT) {
+      const ready = open.filter(t => t.status === 'ready');
+      if (ready.length) parts.push(`<a class="acct-item" href="#/circle"><span>بانتظار تقييمك</span><b>${ready.length === 1 ? esc(ready[0].title) : AR(ready.length) + ' مهام جاهزة للتسميع'}</b><small>${ready.length === 1 ? esc((A.people[ready[0].student_id] || {}).name || '') : [...new Set(ready.map(t => (A.people[t.student_id] || {}).name))].map(esc).join('، ')}</small></a>`);
+    } else {
+      const order = { redo: 0, assigned: 1 }, task = open.filter(t => t.status !== 'ready').sort((a, b) => order[a.status] - order[b.status] || (a.due || '9') .localeCompare(b.due || '9'))[0];
+      if (task) parts.push(`<a class="acct-item" href="${task.surahs.length ? '#/surah/' + task.surahs[0] : '#/circle'}"><span>${task.status === 'redo' ? 'تحتاج مراجعة' : 'مهمتك القادمة'}</span><b>${esc(task.title)}</b><small>${dueText(task) || 'بلا موعد'}${open.length > 1 ? ` · <span class="muted">${open.length === 2 ? 'ومعها مهمة أخرى' : open.length === 3 ? 'ومعها مهمتان أخريان' : `ومعها ${AR(open.length - 1)} مهام أخرى`}</span>` : ''}</small></a>`);
+    }
+    if (nx) parts.push(`<div class="acct-item meet"><span>لقاؤك القادم</span><b>${fmtWhen(nx.starts_at)}</b><small>${untilText(nx.starts_at)}${nx.surahs.length ? ' · ' + surahsText(nx.surahs) : ''}${isT ? ' · ' + esc((A.people[nx.student_id] || {}).name || '') : ''}</small>
+      ${nx.surahs.length ? `<a class="btn small primary" href="#/board/${nx.surahs[0]}" data-start="${nx.id}">ابدأ اللقاء</a>` : ''}</div>`);
+    return parts.length ? `<div class="acct-strip">${parts.join('')}</div>` : '';
+  }
+  function surahSlot(n) {
+    if (!linkedOk()) return '';
+    const isT = A.me.role === 'teacher', list = A.tasks.filter(t => t.status !== 'approved' && t.surahs.includes(n));
+    if (!list.length) return '';
+    return list.slice(0, 3).map(t => {
+      const who = isT ? (A.people[t.student_id] || {}).name : (A.people[t.teacher_id] || {}).name;
+      const st = isT ? { assigned: 'بانتظار الطالب', ready: 'جاهز للتسميع', redo: 'أُعيدت للمراجعة' }[t.status] : STATUS[t.status];
+      const btn = isT ? `<a class="btn small${t.status === 'ready' ? ' primary' : ''}" href="#/circle">${t.status === 'ready' ? 'قيّمها' : 'في حلقتي'}</a>`
+        : t.status === 'ready' ? `<button class="btn small" data-sready="${t.id}" data-v="0">تراجع</button>` : `<button class="btn small primary" data-sready="${t.id}" data-v="1">${t.status === 'redo' ? 'راجعتها — أنا جاهز' : 'أنا جاهز'}</button>`;
+      return `<div class="surah-task st-${t.status}"><div><span class="kind">${KIND[t.kind]}</span><b>${esc(t.title)}</b> <span class="status">${st}</span>
+        <small class="muted">${isT ? esc(who || '') : 'من ' + esc(who || 'معلّمك')}${t.due ? ' · ' + dueText(t) : ''}</small>
+        ${t.note ? `<p>${isT ? '' : '<b>توجيه:</b> '}${esc(t.note)}</p>` : ''}${t.feedback && t.status === 'redo' ? `<p class="task-fb"><b>${isT ? 'ملاحظتك' : 'ملاحظة المعلّم'}:</b> ${esc(t.feedback)}</p>` : ''}</div>${btn}</div>`;
+    }).join('');
+  }
+  function fill() {
+    $$('[data-jtask]').forEach(el => { const n = +el.dataset.jtask, t = linkedOk() && A.tasks.find(x => x.status !== 'approved' && x.surahs.includes(n));
+      el.innerHTML = t ? `<span class="jtask-chip st-${t.status}">${A.me.role === 'teacher' ? (t.status === 'ready' ? 'جاهز للتسميع' : 'مهمة') : t.status === 'ready' ? 'أعلنت أنك جاهز' : 'مهمة'}${t.due ? ' · ' + (t.due < today() && t.status !== 'ready' ? 'متأخرة' : 'قبل ' + new Date(t.due + 'T12:00').toLocaleDateString('ar-u-nu-arab', { day: 'numeric', month: 'long' })) : ''}</span>` : ''; });
+    const el = $('#acctSlot'); if (!el) return;
+    el.innerHTML = el.dataset.acct === 'home' ? homeSlot() : surahSlot(+el.dataset.n);
+    el.onclick = e => { const b = e.target.closest('[data-sready]'); if (!b) return; b.disabled = true;
+      run(sb.rpc('set_task_ready', { task_id: +b.dataset.sready, ready: b.dataset.v === '1' }), b.dataset.v === '1' ? 'أُبلغ معلّمك أنك جاهز' : 'تراجعت'); };
+  }
+
   /* ── البدء ── */
   let readyRes; const readyP = new Promise(r => readyRes = r);
   async function onSession(session) {
@@ -534,5 +576,5 @@
     // رابط تأكيد البريد (PKCE) يعود بـ ?code= ؛ نظّف العنوان بعد الدخول
     if (location.search.includes('code=')) setTimeout(() => history.replaceState(null, '', location.pathname + (location.hash || '#/circle')), 1500);
   } else { A.ready = true; readyRes(); }
-  window.ACCOUNT = { render, link, get me() { return A.me; } };
+  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; } };
 })();

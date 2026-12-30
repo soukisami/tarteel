@@ -393,8 +393,18 @@
       const ai = +m.dataset.a; playRange(n, ai, ai);
     });
     $('.basmala').onclick = () => playRange(n, 0, s.ayat.length - 1, true);
+    let mini = $('#miniPlayer');
+    if (!mini) { mini = document.createElement('div'); mini.id = 'miniPlayer'; mini.className = 'mini-player'; mini.hidden = true; document.body.append(mini); }
+    mini.innerHTML = `<button class="btn primary small" data-mp="toggle"></button><span class="mp-status"></span><button class="btn small" data-mp="stop" title="إيقاف">■</button><button class="btn small ghost" data-mp="up" title="إلى المشغّل">↑</button>`;
+    $('[data-mp=toggle]', mini).onclick = () => $('[data-pl="toggle"]', box).click();
+    $('[data-mp=stop]', mini).onclick = stopAudio;
+    $('[data-mp=up]', mini).onclick = () => box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (plObs) plObs.disconnect();
+    plObs = new IntersectionObserver(([e]) => { plVisible = e.isIntersecting; syncPlayer(); }, { rootMargin: '-70px 0px 0px 0px' });
+    plObs.observe(box); plVisible = true;
     syncPlayer();
   }
+  let plObs = null, plVisible = true;
   let lastAi = -2;
   function syncPlayer() {
     const box = $('#player'); if (!box) return;
@@ -411,6 +421,13 @@
       : intro ? `${esc(r.name)} — الاستعاذة والبسملة`
       : `${esc(r.name)} — الآية ${AR(P.ai + 1)} من ${AR(timingOf(P.n).length)}${state.settings.repeat > 1 ? ` (التكرار ${AR(state.settings.repeat - P.reps + 1)}/${AR(state.settings.repeat)})` : ''}`;
     if (stEl.dataset.h !== sh) { stEl.innerHTML = sh; stEl.dataset.h = sh; }
+    const mini = $('#miniPlayer');
+    if (mini) {
+      const show = here && !plVisible && (playing || P.echoing || P.el.currentTime > 0);
+      if (mini.hidden === show) mini.hidden = !show;
+      if (show) { const mt = $('[data-mp=toggle]', mini), mh = playing && !P.echoing ? pauseIco : playIco; if (mt.dataset.h !== mh) { mt.innerHTML = mh; mt.dataset.h = mh; }
+        const ms = $('.mp-status', mini); if (ms.dataset.h !== sh) { ms.innerHTML = sh; ms.dataset.h = sh; } }
+    }
     const hl = !here ? -1 : P.echoing ? P.echoAi : intro ? 'b' : P.ai;
     if (hl !== lastAi) {
       lastAi = hl;
@@ -581,7 +598,16 @@
     const learned = new Set(); done.forEach(s => focusOf(s).forEach(r => learned.add(r)));
     const openMistakes = Object.values(state.surahs).reduce((n, x) => n + (x.notes || []).filter(t => t.type === 'mistake' && !t.done).length, 0);
     const next = SURAHS.find(s => sState(s.n).status !== 'done') || SURAHS[SURAHS.length - 1];
+    const learning = SURAHS.filter(s => sState(s.n).status === 'learning').length, pct = done.length / SURAHS.length;
+    // «طريقة اللقاء» في الأعلى أول مرة فقط، ثم تُطوى أسفل الصفحة
+    const firstVisit = !state.settings.seenHome;
+    const methodHTML = `<div class="method">
+        ${[['أقرأ السورة', 'أقرأ على شيخي السورة كاملة.'], ['حكم أو حكمان', 'يشرح لي حكم اللقاء بالألوان والحركة.'], ['أصحّح', 'أسجّل أخطائي في الملاحظات وأعيد.'], ['أنتقل', 'أضع علامة الإتقان وأنتقل للسورة التالية.']]
+          .map((m, i) => `<div class="card step"><div class="num">${AR(i + 1)}</div><h3>${m[0]}</h3><p>${m[1]}</p></div>`).join('')}
+      </div>`;
+    if (firstVisit) { state.settings.seenHome = true; save(); }
     app.innerHTML = `
+      <div class="acct-slot" id="acctSlot" data-acct="home"></div>
       <section class="hero">
         <div class="card hero-main">
           <svg class="pattern" viewBox="0 0 64 64"><path d="M32 3l7.7 11.5 13.6-2.6-2.6 13.6L62 33l-11.3 7.6 2.6 13.6-13.6-2.6L32 63l-7.7-11.4-13.6 2.6 2.6-13.6L2 33l11.3-7.5-2.6-13.6 13.6 2.6z"/></svg>
@@ -591,36 +617,59 @@
           <a class="btn primary" href="#/surah/${next.n}">${playIco}تابع: سورة ${next.name}</a>
         </div>
         <div class="card stats">
-          <div class="stat"><b>${AR(done.length)}</b><span>سور أُتقنت من ${AR(SURAHS.length)}</span></div>
-          <div class="stat"><b>${AR(learned.size)}</b><span>أحكام تعلّمتها</span></div>
-          <div class="stat"><b>${AR(openMistakes)}</b><span>أخطاء للتصحيح</span></div>
-          <a class="btn continue" href="#/notes">دفتر الملاحظات</a>
+          <div class="ring" role="img" aria-label="أتقنت ${AR(done.length)} من ${AR(SURAHS.length)}">
+            <svg viewBox="0 0 120 120"><circle class="rbg" cx="60" cy="60" r="52"/><circle class="rfg" cx="60" cy="60" r="52" style="stroke-dasharray:${(pct * 326.7).toFixed(1)} 326.7"/></svg>
+            <div><b>${AR(done.length)}</b><span>من ${AR(SURAHS.length)}</span></div>
+          </div>
+          <div class="ring-side">
+            <h3>${done.length ? 'سور أتقنتها' : 'رحلتك تبدأ الآن'}</h3>
+            <p>${done.length === SURAHS.length ? 'أتممت المسار كله — بارك الله فيك.' : learning ? `قيد التعلّم الآن: ${SURAHS.filter(s => sState(s.n).status === 'learning').map(s => 'سورة ' + s.name).join('، ')}` : `الخطوة التالية: سورة ${next.name}`}</p>
+            <div class="mini-stats"><span><b>${AR(learned.size)}</b> ${learned.size === 1 ? 'حكم تعلّمته' : 'أحكام تعلّمتها'}</span><a href="#/notes"><b>${AR(openMistakes)}</b> ${openMistakes === 1 ? 'خطأ للتصحيح' : 'أخطاء للتصحيح'}</a></div>
+          </div>
         </div>
       </section>
-
-      <h2 class="section-title">طريقة اللقاء</h2>
-      <div class="method">
-        ${[['أقرأ السورة', 'أقرأ على شيخي السورة كاملة.'], ['حكم أو حكمان', 'يشرح لي حكم اللقاء بالألوان والحركة.'], ['أصحّح', 'أسجّل أخطائي في الملاحظات وأعيد.'], ['أنتقل', 'أضع علامة الإتقان وأنتقل للسورة التالية.']]
-          .map((m, i) => `<div class="card step"><div class="num">${AR(i + 1)}</div><h3>${m[0]}</h3><p>${m[1]}</p></div>`).join('')}
-      </div>
+      ${firstVisit ? `<h2 class="section-title">طريقة اللقاء</h2>${methodHTML}` : ''}
 
       <h2 class="section-title">المسار: من الناس إلى البقرة</h2>
       <div class="journey">
         ${SURAHS.map((s, i) => {
           const st = sState(s.n).status;
-          return `<a class="card jnode ${st}" href="#/surah/${s.n}">
+          const here = s === next && st !== 'done';
+          return `<a class="card jnode ${st}${here ? ' here' : ''}" href="#/surah/${s.n}">
             <div class="jbadge">${STAR}<b>${AR(i + 1)}</b></div>
-            <div><h3>سورة ${s.name}</h3><div class="meta">رقمها ${AR(s.n)} — آياتها ${AR(s.ayat.length)}</div>
+            <div><h3>سورة ${s.name}${here ? '<small class="here-tag">أنت هنا</small>' : ''}</h3><div class="meta">رقمها ${AR(s.n)} — آياتها ${AR(s.ayat.length)}<span class="jtask" data-jtask="${s.n}"></span></div>
               <div class="chips">${focusOf(s).map(r => `<span class="chip" style="--c:${RULES[r].color}">${RULES[r].name}</span>`).join('')}</div></div>
             <span class="status-pill ${st}">${statusName[st]}</span>
           </a>`;
         }).join('')}
         ${window.UPCOMING.map(s => `<div class="card jnode locked"><div class="jbadge">${STAR}<b>…</b></div><div><h3>سورة ${s.name}</h3><div class="meta">قريبًا</div></div></div>`).join('')}
-      </div>`;
+      </div>
+      ${firstVisit ? '' : `<details class="method-more"><summary>كيف نستعمل المنصة؟</summary>${methodHTML}</details>`}`;
+    if (window.ACCOUNT) window.ACCOUNT.fill();
   }
 
   /* ───────────── صفحة السورة ───────────── */
-  let spot = null, spotIdx = -1;
+  let spot = null, spotIdx = -1, surahTab = 'mushaf';
+  const gearIco = '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  const narrow = () => matchMedia('(max-width: 980px)').matches;
+  function setSurahTab(t) {
+    surahTab = t; const L = $('.surah-layout'); if (L) L.dataset.stab = t;
+    $$('.stabs [data-stab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.stab === t)));
+  }
+  // إعدادات العرض (ميم الجمع وحجم الخط) في نافذة صغيرة بدل سطر أزرار
+  function viewMenu(btn) {
+    const pop = $('#popover'), r = btn.getBoundingClientRect(), { wajh } = state.settings;
+    pop.innerHTML = `<div class="view-menu">
+      <div><span>ميم الجمع</span><div class="seg"><button data-wajh="iskan" class="${wajh === 'iskan' ? 'on' : ''}">إسكان</button><button data-wajh="silah" class="${wajh === 'silah' ? 'on' : ''}">صلة</button></div></div>
+      <div><span>حجم الخط</span><div class="seg"><button data-size="-1" title="تصغير الخط">أ−</button><button data-size="1" title="تكبير الخط">أ+</button></div></div></div>`;
+    pop.hidden = false; pop.style.width = '250px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - 258, r.left)) + 'px'; pop.style.top = r.bottom + 6 + 'px';
+    $$('[data-wajh]', pop).forEach(b => b.onclick = () => { state.settings.wajh = b.dataset.wajh; save(); pop.hidden = true; rerender(); });
+    $$('[data-size]', pop).forEach(b => b.onclick = () => {
+      const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--quran-size'));
+      state.settings.size = Math.max(20, Math.min(60, cur + (+b.dataset.size) * 3)); save(); applySettings();
+    });
+  }
   function renderSurah(n, q) {
     const s = bySurah(n); if (!s) return renderHome();
     const ss = sState(s.n), i = indexOf(s);
@@ -634,26 +683,23 @@
       <div class="crumbs">
         <div class="muted">اللقاء ${AR(i + 1)} من ${AR(SURAHS.length)}</div>
         <div class="nav-surah">
+          <a class="btn small primary" href="#/board/${s.n}" title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</a>
+          <button class="btn small" data-invite title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
+          <span class="sep"></span>
           ${prev ? `<a class="btn small" href="#/surah/${prev.n}">→ ${prev.name}</a>` : ''}
           ${next ? `<a class="btn small" href="#/surah/${next.n}">${next.name} ←</a>` : ''}
         </div>
       </div>
-      <div class="surah-layout">
-        <section>
+      <div class="acct-slot" id="acctSlot" data-acct="surah" data-n="${s.n}"></div>
+      <div class="stabs" role="tablist">${[['mushaf', 'المصحف'], ['rules', 'الأحكام'], ['notes', 'ملاحظاتي']].map(([k, l]) => `<button type="button" role="tab" data-stab="${k}" aria-selected="${k === surahTab}">${l}</button>`).join('')}</div>
+      <div class="surah-layout" data-stab="${surahTab}">
+        <section class="pane-mushaf">
           <div class="card mushaf">
             <div class="toolbar">
               <div class="seg" role="group" aria-label="التلوين">
                 ${[['lesson', 'أحكام الدرس'], ['review', 'مع المراجعة'], ['all', 'كل الأحكام'], ['none', 'بلا ألوان']].map(([k, l]) => `<button data-mode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}
               </div>
-              <div class="tool-group">
-                <span>ميم الجمع:</span>
-                <div class="seg"><button data-wajh="iskan" class="${wajh === 'iskan' ? 'on' : ''}">إسكان</button><button data-wajh="silah" class="${wajh === 'silah' ? 'on' : ''}">صلة</button></div>
-                <div class="seg"><button data-size="-1" title="تصغير الخط">أ−</button><button data-size="1" title="تكبير الخط">أ+</button></div>
-              </div>
-              <div class="tool-group">
-                <a class="btn small" href="#/board/${s.n}" title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</a>
-                <button class="btn small" data-invite title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
-              </div>
+              <button class="btn small" data-view title="ميم الجمع وحجم الخط" aria-haspopup="true">${gearIco}العرض</button>
             </div>
             ${playerHTML(s)}
             <div class="surah-frame">
@@ -692,19 +738,17 @@
 
     bindSurah(s);
     lastAi = -2; bindPlayer(s);
+    if (window.ACCOUNT) window.ACCOUNT.fill();
     initVisuals(app);
     if (q.spot && RULES[q.spot]) setSpot(s, q.spot, q.k);
   }
 
   function bindSurah(s) {
     $$('[data-mode]').forEach(b => b.onclick = () => { state.settings.mode = b.dataset.mode; save(); rerender(); });
-    $$('[data-wajh]', $('.toolbar')).forEach(b => b.onclick = () => { state.settings.wajh = b.dataset.wajh; save(); rerender(); });
-    $$('[data-size]').forEach(b => b.onclick = () => {
-      const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--quran-size'));
-      state.settings.size = Math.max(20, Math.min(60, cur + (+b.dataset.size) * 3)); save(); applySettings();
-    });
+    $('[data-view]').onclick = e => { e.stopPropagation(); const pop = $('#popover'); if (!pop.hidden && $('.view-menu', pop)) pop.hidden = true; else viewMenu(e.currentTarget); };
+    $$('.stabs [data-stab]').forEach(b => b.onclick = () => { setSurahTab(b.dataset.stab); window.scrollTo({ top: 0 }); });
     $$('[data-status]').forEach(b => b.onclick = () => { sState(s.n).status = b.dataset.status; save(); rerender(); toast('تم حفظ الحالة'); });
-    $$('[data-spot]').forEach(b => b.onclick = () => setSpot(s, spot === b.dataset.spot ? null : b.dataset.spot));
+    $$('[data-spot]').forEach(b => b.onclick = () => { if (narrow() && surahTab !== 'mushaf') setSurahTab('mushaf'); setSpot(s, spot === b.dataset.spot ? null : b.dataset.spot); });
     $$('[data-jump]').forEach(b => b.onclick = () => { const el = $('#rule-' + b.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $$('[data-goto]').forEach(b => b.onclick = () => setSpot(s, b.dataset.rule, b.dataset.goto));
     $('[data-edit]').onclick = () => toggleEditor(s);
@@ -1071,7 +1115,7 @@
   };
 
   function route() {
-    clearTimers(); hidePopover(); markStop(); window.BOARD && window.BOARD.leave();
+    clearTimers(); hidePopover(); { const mp = document.getElementById('miniPlayer'); if (mp) mp.hidden = true; if (plObs) { plObs.disconnect(); plObs = null; } } markStop(); window.BOARD && window.BOARD.leave();
     $$('dialog.dlg[open]').forEach(d => d.close());
     if (P.n !== null && currentSurah() !== P.n) stopAudio();
     const h = location.hash.replace(/^#/, '') || '/';
