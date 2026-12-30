@@ -465,3 +465,74 @@ a.jnode:hover { transform: translateX(-4px); border-color: var(--primary); }
 .popover .menu button:hover, .popover .menu button:focus-visible { background: var(--bg2); outline: none; }
 .popover .menu button svg { width: 18px; height: 18px; flex: none; fill: currentColor; color: var(--primary); }
 .popover .menu button small { display: block; font-size: 11px; font-weight: 600; color: var(--ink3); }
+
+/* ───────────── السبورة المدمجة ───────────── */
+.bd-page { display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 120px); min-height: 520px; }
+.bd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bd-head h1 { font-family: 'AmiriTitle', serif; font-size: 26px; margin: 0; color: var(--primary); }
+.bd-net { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: var(--bg2); color: var(--ink2); }
+.bd-net i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink3); }
+.bd-net.on { background: color-mix(in srgb, #059669 14%, transparent); color: #047857; }
+.bd-net.on i { background: #10b981; box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 30%, transparent); }
+.bd-net.wait i { background: var(--gold); animation: glowtext 1.4s ease-in-out infinite; }
+.bd-net.off i { background: var(--danger); }
+.bd-name { font-size: 13px; color: var(--ink2); margin-inline-start: auto; }
+.bd-name input { font: inherit; width: 130px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); }
+.bd-main { flex: 1; display: grid; grid-template-columns: 250px 1fr; gap: 12px; min-height: 0; }
+.bd-side { overflow: auto; padding: 14px; }
+.bd-side h3 { margin: 0 0 4px; font-size: 15px; }
+.bd-side .muted { font-size: 12px; margin: 0 0 8px; }
+.bd-ayat { display: grid; gap: 6px; margin-bottom: 16px; }
+.bd-ayat button { display: flex; gap: 8px; align-items: flex-start; text-align: start; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 12px; padding: 6px 10px; cursor: pointer; }
+.bd-ayat button:hover { border-color: var(--gold); background: var(--gold-soft); }
+.bd-ayat b { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-soft); color: var(--gold); font-size: 12px; }
+.bd-ayat .q { font-size: 18px; line-height: 1.7; }
+.bd-rec { width: 100%; justify-content: center; margin-bottom: 6px; }
+.bd-rec svg { width: 18px; height: 18px; fill: currentColor; }
+.bd-rec.rec { background: var(--danger); border-color: var(--danger); color: #fff; animation: glowtext 1.4s ease-in-out infinite; }
+.bd-board { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: #fffdf7; box-shadow: var(--shadow); }
+.bd-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.bd-group { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 12px; background: var(--bg2); }
+.bd-group button { min-width: 34px; height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--ink2); display: grid; place-items: center; cursor: pointer; font: inherit; font-weight: 700; font-size: 15px; padding: 0 6px; }
+.bd-group button svg { width: 19px; height: 19px; fill: currentColor; }
+.bd-group button:hover { background: var(--paper); color: var(--primary); }
+.bd-group button.on { background: var(--paper); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.bd-group button:disabled { opacity: .35; cursor: default; }
+.bd-group button.sw { min-width: 26px; width: 26px; height: 26px; margin: 4px 2px; border-radius: 50%; background: var(--c); }
+.bd-group button.sw.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--c); }
+.bd-group button i { display: block; border-radius: 50%; background: currentColor; }
+.bd-zoom { font-size: 12px; min-width: 44px; text-align: center; color: var(--ink2); }
+.bd-wrap { position: relative; flex: 1; min-height: 0; }
+.bd-svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.bd-svg.tool-select { cursor: default; }
+.bd-svg.tool-hand, .bd-svg.panning { cursor: grab; }
+.bd-svg.grabbing { cursor: grabbing; }
+.bd-svg.tool-text { cursor: text; }
+.bd-svg.tool-eraser { cursor: cell; }
+#bdGrid circle { fill: #d9ceb4; }
+.bd-txt { font-family: 'Cairo', sans-serif; font-weight: 700; }
+.bd-card { width: max-content; }
+.bd-card .card { display: inline-block; box-sizing: border-box; max-width: 960px; padding: 18px 30px 22px; background: #fffdf7; border: 3px solid #d9b45a; border-radius: 22px; direction: rtl; text-align: center; color: #1f2937; font-family: 'AmiriQuran', serif; }
+.bd-card .txt { font-size: 44px; line-height: 2.1; }
+.bd-card .cap { font-size: 22px; color: #8a6d1f; line-height: 1.6; }
+.bd-play { cursor: pointer; }
+.bd-play circle { fill: #0f5b46; stroke: #fff; stroke-width: 2; }
+.bd-play path { fill: #fff; }
+.bd-play:hover circle { fill: #b08a3e; }
+.bd-pill { fill: #fef3c7; stroke: #d9b45a; stroke-width: 2; }
+.bd-voice.playing .bd-pill { fill: #fde68a; }
+.bd-voice.playing .bd-play circle { fill: #e11d48; }
+.bd-vlabel { font-family: 'Cairo', sans-serif; font-weight: 800; font-size: 15px; fill: #1f2937; }
+.bd-vdur { font-family: 'Cairo', sans-serif; font-size: 12px; fill: #8a6d1f; }
+.bd-selbox { fill: none; stroke: #2563eb; stroke-dasharray: 6 4; pointer-events: none; }
+.bd-cursor { transition: transform .08s linear, opacity .4s; pointer-events: none; }
+.bd-cursor path { fill: #e11d48; stroke: #fff; stroke-width: 1.5; }
+.bd-cursor text { font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #e11d48; stroke-width: 6px; stroke-linejoin: round; }
+.bd-textbox { position: absolute; z-index: 2; min-width: 160px; min-height: 1.6em; resize: both; font-family: 'Cairo', sans-serif; font-weight: 700; line-height: 1.5; background: rgba(255,255,255,.9); border: 2px dashed #2563eb; border-radius: 8px; padding: 0 4px; outline: none; }
+@media (max-width: 980px) {
+  .bd-page { height: auto; }
+  .bd-main { grid-template-columns: 1fr; }
+  .bd-side { max-height: 220px; }
+  .bd-board { height: 70vh; }
+  .bd-name { margin-inline-start: 0; }
+}

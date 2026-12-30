@@ -39,7 +39,7 @@ try:
     mouse(*r, 'right'); time.sleep(.3)
     check('right-click on ayah number opens the menu', menu_open())
     items = ev("[...document.querySelectorAll('#popover [data-act]')].map(b=>b.dataset.act)")
-    check('menu lists board / listen / copy', items == ['board', 'listen', 'copy'], items)
+    check('menu lists board / image / listen / copy', items == ['board', 'image', 'listen', 'copy'], items)
     check('menu title names the ayah', 'الآية ٢' in ev("document.querySelector('#popover .menu-h').textContent"))
     cmd('Input.dispatchKeyEvent', type='keyDown', key='Escape', code='Escape', windowsVirtualKeyCode=27); time.sleep(.1)
     check('Escape closes the menu', not menu_open())
@@ -48,9 +48,9 @@ try:
     ev("document.querySelector('.quran').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:5,clientY:5}))")
     check('right-click on ayah text keeps the normal browser menu', not menu_open())
 
-    # أضف إلى السبورة: صورة PNG في الحافظة + فتح غرفة السورة
+    # انسخ صورة الآية: صورة PNG في الحافظة
     mouse(*r, 'right'); time.sleep(.2)
-    ev("document.querySelector('#popover [data-act=board]').click()"); time.sleep(2.5)
+    ev("document.querySelector('#popover [data-act=image]').click()"); time.sleep(2.5)
     clip = ev("navigator.clipboard.read().then(async it=>{const t=it[0].types;const b=await it[0].getType('image/png');"
               "const u=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});return [t,u]})")
     check('clipboard holds a PNG of the ayah', clip and 'image/png' in clip[0])
@@ -59,28 +59,30 @@ try:
     w, h = struct.unpack('>II', png[16:24]) if png[:8] == b'\x89PNG\r\n\x1a\n' else (0, 0)
     check('PNG has a sensible size (2× scale)', 400 < w < 2000 and 150 < h < 800, (w, h))
     if len(sys.argv) > 1 and png: open(sys.argv[1], 'wb').write(png)
-    opened = ev("__open")
-    url = opened[-1][0] if opened else ''
-    check('board opens the surah room on excalidraw', re.fullmatch(r'https://excalidraw\.com/#room=[0-9a-f]{20},[A-Za-z0-9_-]{22}', url) and opened[-1][1] == 'tarteel-board-112', opened)
     check('user is told to paste', 'Ctrl+V' in ev("document.querySelector('#toast').textContent"))
 
-    # الغرفة ثابتة للسورة نفسها ومختلفة بين السور
-    ev("document.querySelector('[data-board]').click()"); time.sleep(.3)
-    check('toolbar board button opens the same room', ev("__open.at(-1)[0]") == url)
-    ev("location.hash='#/surah/113'"); time.sleep(.6)
-    ev("document.querySelector('[data-board]').click()"); time.sleep(.3)
+    # زر Excalidraw في صفحة السبورة: غرفة ثابتة للسورة نفسها ومختلفة بين السور
+    ev("location.hash='#/board/112'"); time.sleep(1)
+    ev("document.querySelector('#bdExc').click()"); time.sleep(.3)
+    opened = ev("__open")
+    url = opened[-1][0] if opened else ''
+    check('Excalidraw button opens the surah room', re.fullmatch(r'https://excalidraw\.com/#room=[0-9a-f]{20},[A-Za-z0-9_-]{22}', url) and opened[-1][1] == 'tarteel-board-112', opened)
+    ev("document.querySelector('#bdExc').click()"); time.sleep(.3)
+    check('same surah opens the same room', ev("__open.at(-1)[0]") == url)
+    ev("location.hash='#/board/113'"); time.sleep(1)
+    ev("document.querySelector('#bdExc').click()"); time.sleep(.3)
     check('another surah gets another room', ev("__open.at(-1)[0]") not in ('', url))
 
     # رابط الدعوة ثم الانضمام بالرمز
-    ev("document.querySelector('[data-invite]').click()"); time.sleep(.3)
+    ev("document.querySelector('#bdInvite').click()"); time.sleep(.3)
     inv = ev("navigator.clipboard.readText()")
     code = ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode")
     check('invite link carries the circle code', inv == f'https://soukisami.github.io/tarteel/#/join/{code}', inv)
     other = 'ab' * 12
     ev("window.confirm=()=>true"); ev(f"location.hash='#/join/{other}'"); time.sleep(.6)
     check('join link switches to the teacher code', ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode") == other and ev("location.hash") == '#/')
-    ev("location.hash='#/surah/112'"); time.sleep(.6)
-    ev("document.querySelector('[data-board]').click()"); time.sleep(.3)
+    ev("location.hash='#/board/112'"); time.sleep(1)
+    ev("document.querySelector('#bdExc').click()"); time.sleep(.3)
     check('after joining, surah room changes', ev("__open.at(-1)[0]") != url)
     ev("location.hash='#/join/bad'"); time.sleep(.4)
     check('bad invite is rejected', ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode") == other)

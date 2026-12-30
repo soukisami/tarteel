@@ -651,7 +651,7 @@
                 <div class="seg"><button data-size="-1" title="تصغير الخط">أ−</button><button data-size="1" title="تكبير الخط">أ+</button></div>
               </div>
               <div class="tool-group">
-                <button class="btn small" data-board title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</button>
+                <a class="btn small" href="#/board/${s.n}" title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</a>
                 <button class="btn small" data-invite title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
               </div>
             </div>
@@ -716,7 +716,6 @@
       const m = e.target.closest('.amark'); if (!m) return;
       e.preventDefault(); showAyahMenu(s, +m.dataset.a, e.clientX, e.clientY);
     };
-    $('[data-board]').onclick = () => openBoard(s.n);
     $('[data-invite]').onclick = () => copyText(inviteLink(), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
     bindNotes(s);
   }
@@ -834,8 +833,7 @@
   const IMG_CSS = `.card{display:inline-block;box-sizing:border-box;max-width:960px;padding:18px 30px 22px;background:#fffdf7;border:3px solid #d9b45a;border-radius:22px;
     direction:rtl;text-align:center;color:#1f2937;font-family:'QImg','AmiriQuran',serif}
     .txt{font-size:44px;line-height:2.1}.cap{font-size:22px;color:#8a6d1f;line-height:1.6}`;
-  function ayahCardHTML(s, ai) {
-    const { mode, wajh } = state.settings;
+  function ayahCardHTML(s, ai, mode = state.settings.mode, wajh = state.settings.wajh) {
     const vis = visibleRules(s, mode);
     const body = segsFor(s, wajh)[ai].map(o => {
       const sh = shownRules(o, vis, wajh);
@@ -843,17 +841,20 @@
     }).join('');
     return `<div class="card"><div class="cap">سورة ${esc(s.name)} — الآية ${AR(ai + 1)}</div><div class="txt">${body} \uFD3F${AR(ai + 1)}\uFD3E</div></div>`;
   }
-  async function ayahPNG(s, ai) {
-    const font = await quranFont();
-    const html = ayahCardHTML(s, ai);
-    // القياس في الصفحة نفسها (بالخط نفسه) لمعرفة أبعاد الصورة
+  // القياس في الصفحة نفسها (بالخط نفسه) لمعرفة أبعاد البطاقة
+  function measureCard(html) {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden';
     probe.innerHTML = `<style>${IMG_CSS.replace(/\.(card|txt|cap)/g, '.probe-$1')}</style>` + html.replace(/class="(card|txt|cap)"/g, 'class="probe-$1"');
     document.body.append(probe);
+    const box = probe.lastElementChild.getBoundingClientRect(); probe.remove();
+    return { w: Math.ceil(box.width) + 2, h: Math.ceil(box.height) + 2 };
+  }
+  async function ayahPNG(s, ai) {
+    const font = await quranFont();
+    const html = ayahCardHTML(s, ai);
     await document.fonts.ready;
-    const box = probe.lastElementChild.getBoundingClientRect();
-    const w = Math.ceil(box.width) + 2, h = Math.ceil(box.height) + 2; probe.remove();
+    const { w, h } = measureCard(html);
     const sc = 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * sc}" height="${h * sc}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">` +
       `<div xmlns="http://www.w3.org/1999/xhtml"><style>@font-face{font-family:'QImg';src:url(data:font/woff2;base64,${font}) format('woff2')}${IMG_CSS}</style>${html}</div></foreignObject></svg>`;
@@ -863,7 +864,7 @@
     cv.getContext('2d').drawImage(img, 0, 0);
     return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('png')), 'image/png'));
   }
-  async function addToBoard(s, ai) {
+  async function copyAyahImage(s, ai) {
     const png = ayahPNG(s, ai);
     try {
       // يُستدعى write فورًا (داخل نقرة المستخدم) مع وعد بالصورة — شرط Safari
@@ -877,8 +878,7 @@
       } catch (e2) { toast('تعذّر تجهيز صورة الآية'); }
       return;
     }
-    await openBoard(s.n);
-    toast('نُسخت الآية — في السبورة اضغط Ctrl+V (أو «لصق») لإضافتها', 5000);
+    toast('نُسخت صورة الآية — الصقها بـ Ctrl+V حيث تريد', 4000);
   }
   async function copyText(t, msg) {
     try { await navigator.clipboard.writeText(t); toast(msg, 3500); }
@@ -887,7 +887,8 @@
   function showAyahMenu(s, ai, x, y) {
     const pop = $('#popover');
     pop.innerHTML = `<div class="menu" role="menu"><div class="menu-h">الآية ${AR(ai + 1)}</div>
-      <button role="menuitem" data-act="board">${boardIco}<span>أضف إلى السبورة<small>صورة بألوان العرض الحالي</small></span></button>
+      <button role="menuitem" data-act="board">${boardIco}<span>أضف إلى السبورة<small>بألوان العرض الحالي</small></span></button>
+      <button role="menuitem" data-act="image">${copyIco}<span>انسخ صورة الآية<small>للصقها في Excalidraw أو غيره</small></span></button>
       ${RECS.length ? `<button role="menuitem" data-act="listen">${playIco}<span>استمع للآية</span></button>` : ''}
       <button role="menuitem" data-act="copy">${copyIco}<span>انسخ نص الآية</span></button></div>`;
     pop.hidden = false;
@@ -895,7 +896,7 @@
     const ph = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, x - pw)) + 'px';
     pop.style.top = Math.max(8, Math.min(innerHeight - ph - 8, y)) + 'px';
-    const act = { board: () => addToBoard(s, ai), listen: () => playRange(s.n, ai, ai),
+    const act = { board: () => { window.BOARD.queueAyah(s.n, ai); location.hash = '#/board/' + s.n; }, image: () => copyAyahImage(s, ai), listen: () => playRange(s.n, ai, ai),
       copy: () => copyText(segsFor(s, state.settings.wajh)[ai].map(o => o.text).join('') + ` \uFD3F${AR(ai + 1)}\uFD3E [${s.name}]`, 'نُسخ نص الآية') };
     $$('[data-act]', pop).forEach(b => b.onclick = () => { hidePopover(); act[b.dataset.act](); });
     $('[data-act]', pop).focus();
@@ -1041,7 +1042,7 @@
   };
 
   function route() {
-    clearTimers(); hidePopover(); markStop();
+    clearTimers(); hidePopover(); markStop(); window.BOARD && window.BOARD.leave();
     if (P.n !== null && currentSurah() !== P.n) stopAudio();
     const h = location.hash.replace(/^#/, '') || '/';
     const [path, qs] = h.split('?');
@@ -1055,11 +1056,18 @@
     else if (parts[0] === 'notes') renderNotes();
     else if (parts[0] === 'mark') renderMark(parts[1]);
     else if (parts[0] === 'join') joinBoard(parts[1]);
+    else if (parts[0] === 'board' && window.BOARD) window.BOARD.open(parts[1], app);
     else renderHome();
   }
+  // ما تحتاجه السبورة (js/board.js) من التطبيق
+  window.TARTEEL = {
+    get state() { return state; }, save, toast, AR, esc, bySurah, segsFor, ayahCardHTML, measureCard, IMG_CSS,
+    playRange, stopAudio, boardCode, inviteLink, sha, openBoard, hasAudio: () => RECS.length > 0, copyText,
+  };
   let lastPath = '';
   window.addEventListener('hashchange', () => { route(); const p = location.hash.split('?')[0]; if (p !== lastPath) window.scrollTo(0, 0); lastPath = p; });
   applySettings();
   lastPath = location.hash.split('?')[0];
-  route();
+  // بعد تحميل كل السكربتات (السبورة في ملف لاحق)
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
 })();
