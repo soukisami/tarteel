@@ -651,7 +651,7 @@
                 <div class="seg"><button data-size="-1" title="تصغير الخط">أ−</button><button data-size="1" title="تكبير الخط">أ+</button></div>
               </div>
               <div class="tool-group">
-                <button class="btn small" data-board title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</button>
+                <a class="btn small" href="#/board/${s.n}" title="سبورة مشتركة لهذه السورة، يرسم عليها المعلّم وتراها معه">${boardIco}السبورة</a>
                 <button class="btn small" data-invite title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
               </div>
             </div>
@@ -716,8 +716,7 @@
       const m = e.target.closest('.amark'); if (!m) return;
       e.preventDefault(); showAyahMenu(s, +m.dataset.a, e.clientX, e.clientY);
     };
-    $('[data-board]').onclick = () => openBoard(s.n);
-    $('[data-invite]').onclick = () => copyText(inviteLink(), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
+    $('[data-invite]').onclick = () => copyText(inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
     bindNotes(s);
   }
   function rerender() {
@@ -797,7 +796,7 @@
     if (!state.settings.boardCode) { state.settings.boardCode = [...crypto.getRandomValues(new Uint8Array(12))].map(hex).join(''); save(); }
     return state.settings.boardCode;
   }
-  const inviteLink = () => `${SITE}#/join/${boardCode()}`;
+  const inviteLink = n => `${SITE}#/join/${boardCode()}${n ? '/' + n : ''}`;
   async function sha(str) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))); }
   async function boardUrl(n) {
     const c = boardCode();
@@ -812,13 +811,41 @@
     if (!w) toast('منع المتصفح فتح السبورة — اسمح بالنوافذ المنبثقة لهذا الموقع', 4000);
     return w;
   }
-  function joinBoard(code) {
-    location.replace('#/');
-    if (!/^[0-9a-f]{24}$/.test(code || '')) { toast('رابط الدعوة غير صحيح'); return; }
-    const old = state.settings.boardCode;
-    if (old && old !== code && !confirm('لديك سبورات سابقة برمز آخر. هل تريد الانتقال إلى سبورات هذا الرابط؟')) return;
-    state.settings.boardCode = code; save();
-    toast('تم الانضمام: أصبحت سبورات السور مشتركة بينكما', 3500);
+  // رابط الدعوة: #/join/الرمز[/رقم السورة] ← نافذة ترحيب تطلب الاسم ثم تفتح السبورة مباشرة
+  async function joinBoard(code, n) {
+    const s = bySurah(n);
+    renderHome();
+    if (!/^[0-9a-f]{24}$/.test(code || '')) { location.replace('#/'); toast('رابط الدعوة غير صحيح', 3000); return; }
+    const old = state.settings.boardCode, other = old && old !== code;
+    const f = await dialogBox({
+      title: 'أهلًا بك في الحلقة',
+      body: `<p>دُعيت إلى السبورات المشتركة${s ? ` — <b>سورة ${esc(s.name)}</b>` : ''}. ما ترسمه أو تسجّله يظهر للطرف الآخر مباشرة.</p>
+        ${nameField()}
+        ${other ? '<p class="dlg-warn">على هذا الجهاز سبورات من حلقة أخرى؛ بالانضمام ستنتقل إلى سبورات هذا الرابط.</p>' : ''}`,
+      ok: s ? 'ادخل إلى السبورة' : 'انضم', cancel: other ? 'إلغاء' : null,
+    });
+    if (!f) { if (location.hash.startsWith('#/join')) location.replace('#/'); return; }
+    state.settings.boardCode = code; state.settings.name = (f.get('name') || '').trim().slice(0, 24); state.settings.bdWelcomed = true; save();
+    location.replace(s ? '#/board/' + s.n : '#/');
+    toast(state.settings.name ? `أهلًا ${state.settings.name} — أصبحت السبورات مشتركة بينكما` : 'تم الانضمام: أصبحت السبورات مشتركة بينكما', 3500);
+  }
+  const nameField = (v = state.settings.name || '') => `<label class="dlg-field">اسمك (يظهر للطرف الآخر)
+      <input name="name" value="${esc(v)}" maxlength="24" placeholder="مثلًا: الشيخ أحمد، أو يوسف" autocomplete="name"></label>
+      <div class="dlg-chips">${['المعلّم', 'الطالب'].map(x => `<button type="button" class="chip" data-fill="${x}">${x}</button>`).join('')}</div>`;
+
+  // نافذة حوار موحّدة (بدل prompt/confirm)؛ تعيد FormData عند التأكيد وnull عند الإلغاء
+  function dialogBox({ title, body, ok = 'حسنًا', cancel = 'إلغاء', danger = false }) {
+    return new Promise(res => {
+      const d = document.createElement('dialog'); d.className = 'dlg';
+      d.innerHTML = `<form method="dialog"><h2>${title}</h2>${body}<div class="dlg-actions">
+        <button value="ok" class="btn ${danger ? 'danger' : 'primary'}">${ok}</button>${cancel ? `<button value="cancel" class="btn" formnovalidate>${cancel}</button>` : ''}</div></form>`;
+      document.body.append(d);
+      $$('[data-fill]', d).forEach(b => b.onclick = () => { const i = $('input[name=name]', d); i.value = b.dataset.fill; i.focus(); });
+      d.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });
+      d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? new FormData($('form', d)) : null; d.remove(); res(v); });
+      d.showModal();
+      const i = $('input', d); if (i) { i.focus(); i.select(); }
+    });
   }
 
   // رسم الآية صورةً بألوان العرض الحالي: HTML داخل SVG ← لوحة رسم ← PNG
@@ -834,8 +861,7 @@
   const IMG_CSS = `.card{display:inline-block;box-sizing:border-box;max-width:960px;padding:18px 30px 22px;background:#fffdf7;border:3px solid #d9b45a;border-radius:22px;
     direction:rtl;text-align:center;color:#1f2937;font-family:'QImg','AmiriQuran',serif}
     .txt{font-size:44px;line-height:2.1}.cap{font-size:22px;color:#8a6d1f;line-height:1.6}`;
-  function ayahCardHTML(s, ai) {
-    const { mode, wajh } = state.settings;
+  function ayahCardHTML(s, ai, mode = state.settings.mode, wajh = state.settings.wajh) {
     const vis = visibleRules(s, mode);
     const body = segsFor(s, wajh)[ai].map(o => {
       const sh = shownRules(o, vis, wajh);
@@ -843,17 +869,20 @@
     }).join('');
     return `<div class="card"><div class="cap">سورة ${esc(s.name)} — الآية ${AR(ai + 1)}</div><div class="txt">${body} \uFD3F${AR(ai + 1)}\uFD3E</div></div>`;
   }
-  async function ayahPNG(s, ai) {
-    const font = await quranFont();
-    const html = ayahCardHTML(s, ai);
-    // القياس في الصفحة نفسها (بالخط نفسه) لمعرفة أبعاد الصورة
+  // القياس في الصفحة نفسها (بالخط نفسه) لمعرفة أبعاد البطاقة
+  function measureCard(html) {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden';
     probe.innerHTML = `<style>${IMG_CSS.replace(/\.(card|txt|cap)/g, '.probe-$1')}</style>` + html.replace(/class="(card|txt|cap)"/g, 'class="probe-$1"');
     document.body.append(probe);
+    const box = probe.lastElementChild.getBoundingClientRect(); probe.remove();
+    return { w: Math.ceil(box.width) + 2, h: Math.ceil(box.height) + 2 };
+  }
+  async function ayahPNG(s, ai) {
+    const font = await quranFont();
+    const html = ayahCardHTML(s, ai);
     await document.fonts.ready;
-    const box = probe.lastElementChild.getBoundingClientRect();
-    const w = Math.ceil(box.width) + 2, h = Math.ceil(box.height) + 2; probe.remove();
+    const { w, h } = measureCard(html);
     const sc = 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * sc}" height="${h * sc}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">` +
       `<div xmlns="http://www.w3.org/1999/xhtml"><style>@font-face{font-family:'QImg';src:url(data:font/woff2;base64,${font}) format('woff2')}${IMG_CSS}</style>${html}</div></foreignObject></svg>`;
@@ -863,7 +892,7 @@
     cv.getContext('2d').drawImage(img, 0, 0);
     return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('png')), 'image/png'));
   }
-  async function addToBoard(s, ai) {
+  async function copyAyahImage(s, ai) {
     const png = ayahPNG(s, ai);
     try {
       // يُستدعى write فورًا (داخل نقرة المستخدم) مع وعد بالصورة — شرط Safari
@@ -877,8 +906,7 @@
       } catch (e2) { toast('تعذّر تجهيز صورة الآية'); }
       return;
     }
-    await openBoard(s.n);
-    toast('نُسخت الآية — في السبورة اضغط Ctrl+V (أو «لصق») لإضافتها', 5000);
+    toast('نُسخت صورة الآية — الصقها بـ Ctrl+V حيث تريد', 4000);
   }
   async function copyText(t, msg) {
     try { await navigator.clipboard.writeText(t); toast(msg, 3500); }
@@ -887,7 +915,8 @@
   function showAyahMenu(s, ai, x, y) {
     const pop = $('#popover');
     pop.innerHTML = `<div class="menu" role="menu"><div class="menu-h">الآية ${AR(ai + 1)}</div>
-      <button role="menuitem" data-act="board">${boardIco}<span>أضف إلى السبورة<small>صورة بألوان العرض الحالي</small></span></button>
+      <button role="menuitem" data-act="board">${boardIco}<span>أضف إلى السبورة<small>بألوان العرض الحالي</small></span></button>
+      <button role="menuitem" data-act="image">${copyIco}<span>انسخ صورة الآية<small>للصقها في Excalidraw أو غيره</small></span></button>
       ${RECS.length ? `<button role="menuitem" data-act="listen">${playIco}<span>استمع للآية</span></button>` : ''}
       <button role="menuitem" data-act="copy">${copyIco}<span>انسخ نص الآية</span></button></div>`;
     pop.hidden = false;
@@ -895,7 +924,7 @@
     const ph = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, x - pw)) + 'px';
     pop.style.top = Math.max(8, Math.min(innerHeight - ph - 8, y)) + 'px';
-    const act = { board: () => addToBoard(s, ai), listen: () => playRange(s.n, ai, ai),
+    const act = { board: () => { window.BOARD.queueAyah(s.n, ai); location.hash = '#/board/' + s.n; }, image: () => copyAyahImage(s, ai), listen: () => playRange(s.n, ai, ai),
       copy: () => copyText(segsFor(s, state.settings.wajh)[ai].map(o => o.text).join('') + ` \uFD3F${AR(ai + 1)}\uFD3E [${s.name}]`, 'نُسخ نص الآية') };
     $$('[data-act]', pop).forEach(b => b.onclick = () => { hidePopover(); act[b.dataset.act](); });
     $('[data-act]', pop).focus();
@@ -1041,7 +1070,8 @@
   };
 
   function route() {
-    clearTimers(); hidePopover(); markStop();
+    clearTimers(); hidePopover(); markStop(); window.BOARD && window.BOARD.leave();
+    $$('dialog.dlg[open]').forEach(d => d.close());
     if (P.n !== null && currentSurah() !== P.n) stopAudio();
     const h = location.hash.replace(/^#/, '') || '/';
     const [path, qs] = h.split('?');
@@ -1049,17 +1079,25 @@
     const parts = path.split('/').filter(Boolean);
     const nav = parts[0] === 'rules' || parts[0] === 'rule' ? 'rules' : parts[0] === 'notes' ? 'notes' : 'home';
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+    document.body.classList.toggle('wide', parts[0] === 'board');
     if (parts[0] === 'surah') renderSurah(parts[1], q);
     else if (parts[0] === 'rules') renderRules();
     else if (parts[0] === 'rule') renderRule(parts[1]);
     else if (parts[0] === 'notes') renderNotes();
     else if (parts[0] === 'mark') renderMark(parts[1]);
-    else if (parts[0] === 'join') joinBoard(parts[1]);
+    else if (parts[0] === 'join') joinBoard(parts[1], parts[2]);
+    else if (parts[0] === 'board' && window.BOARD) window.BOARD.open(parts[1], app);
     else renderHome();
   }
+  // ما تحتاجه السبورة (js/board.js) من التطبيق
+  window.TARTEEL = {
+    get state() { return state; }, save, toast, AR, esc, bySurah, segsFor, ayahCardHTML, measureCard, IMG_CSS,
+    playRange, stopAudio, boardCode, inviteLink, sha, openBoard, hasAudio: () => RECS.length > 0, copyText, dialogBox, nameField,
+  };
   let lastPath = '';
   window.addEventListener('hashchange', () => { route(); const p = location.hash.split('?')[0]; if (p !== lastPath) window.scrollTo(0, 0); lastPath = p; });
   applySettings();
   lastPath = location.hash.split('?')[0];
-  route();
+  // بعد تحميل كل السكربتات (السبورة في ملف لاحق)
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
 })();
