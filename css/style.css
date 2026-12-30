@@ -715,3 +715,55 @@ body.wide .brand small { display: none; }
 .late { color: var(--danger); font-weight: 700; }
 .task-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 700px) { .task-form { grid-template-columns: 1fr 1fr; } .task { flex-direction: column; } .circle-me { flex-wrap: wrap; } }
+
+/* اختيار عدة سور */
+.surah-pick { display: flex; flex-wrap: wrap; gap: 6px; font-weight: 600; }
+.surah-pick label { cursor: pointer; }
+.surah-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.surah-pick span { display: inline-block; padding: 3px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--paper); font-family: 'AmiriTitle', serif; font-size: 16px; }
+.surah-pick input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--paper); }
+.surah-pick input:focus-visible + span { outline: 2px solid var(--gold); }
+.task-form .dlg-field.wide, .meet-form .dlg-field.wide { grid-column: 1 / -1; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 30%, transparent); align-self: center; margin-inline-end: 4px; }
+.task.st-assigned .status { color: var(--ink3); }
+
+/* المواعيد */
+.next-meet { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; background: var(--primary); color: var(--paper); margin-bottom: 12px; }
+.next-meet span { font-size: 13px; opacity: .85; }
+.next-meet b { font-size: 18px; }
+.next-meet em { font-style: normal; font-weight: 800; background: rgba(255,255,255,.18); padding: 1px 10px; border-radius: 999px; }
+.next-meet small { opacity: .9; }
+.cal-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.cal-dow { font-size: 11px; color: var(--ink3); font-weight: 700; padding-bottom: 4px; }
+.cal-day { position: relative; aspect-ratio: 1; border: 1px solid transparent; border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; display: grid; place-items: center; }
+.cal-day:hover { border-color: var(--gold); }
+.cal-day.past { color: var(--ink3); }
+.cal-day.today { border-color: var(--primary); color: var(--primary); }
+.cal-day.has { background: var(--gold-soft); }
+.cal-day.sel { background: var(--primary); color: var(--paper); }
+.cal-day i { position: absolute; bottom: 3px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.cal-day i b { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
+.cal-day i b.done { background: #059669; }
+.cal-day.sel i b { background: var(--paper); }
+.meet-list h3 { margin: 0 0 8px; font-size: 15px; }
+.meets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.meet { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--primary); border-radius: 14px; background: var(--bg); }
+.meet.st-done { border-inline-start-color: #059669; opacity: .8; }
+.meet.st-cancelled { border-inline-start-color: var(--ink3); opacity: .6; }
+.meet.st-cancelled .meet-when b { text-decoration: line-through; }
+.meet.past { border-inline-start-color: var(--gold); }
+.meet-when { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.meet-when small, .meet-info small { color: var(--ink3); font-size: 12px; }
+.meet-info { font-size: 14px; }
+.meet-info p { margin: 2px 0; }
+.meet-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.meet-new { margin-top: 14px; }
+.meet-new summary { list-style: none; cursor: pointer; display: inline-flex; }
+.meet-new summary::-webkit-details-marker { display: none; }
+.meet-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; margin-top: 12px; }
+.meet-form select, .meet-form input[type=datetime-local] { font: inherit; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); }
+.meet-form .btn { justify-self: start; }
+.meet-form input[type=hidden] + label { }
+@media (max-width: 760px) { .cal-wrap { grid-template-columns: 1fr; } .meet-form { grid-template-columns: 1fr 1fr; } }

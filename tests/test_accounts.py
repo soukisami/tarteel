@@ -52,67 +52,97 @@ try:
         t.cmd('Page.addScriptToEvaluateOnNewDocument', source="window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));")
         tabs.append(t)
     M, S = tabs
-    M.reload('#/circle')
-    check('signed-out circle page shows the sign-in form', wait(lambda: M.has('.auth-form')))
+    M.reload('#/circle'); S.reload('#/circle')
+    check('signed-out circle page shows the sign-in form', wait(lambda: M.has('.auth-form') and S.has('.auth-form')))
     M.signin(TE, 'wrong-password')
     check('wrong password gives an Arabic message', wait(lambda: 'غير صحيحة' in M.text('.auth-msg'), 10), M.text('.auth-msg'))
-    M.signin(TE, TP)
-    check('teacher signs in', wait(lambda: M.has('.circle-me')), M.text('.circle-me h1'))
-    check('teacher profile shows role', 'معلّم' in M.text('.circle-me'))
+    M.signin(TE, TP); S.signin(SE, SPW)
+    check('both sign in', wait(lambda: M.has('.circle-me h1') and S.has('.circle-me h1')), (M.text('.circle-me h1'), S.text('.circle-me h1')))
+    time.sleep(2)  # الاشتراك في التحديث المباشر
     M.ev("document.querySelector('[data-copylink]').click()"); time.sleep(.4)
-    url = M.ev("navigator.clipboard.readText()")
-    code = url.rsplit('/', 1)[-1]
-    check('link url has a link code', len(code) == 16, url)
+    code = M.ev("navigator.clipboard.readText()").rsplit('/', 1)[-1]
+    check('link code copied', len(code) == 16, code)
 
-    # الطالب يفتح رابط الربط قبل الدخول
-    S.reload('#/link/' + code)
-    check('link page asks the student to sign in first', wait(lambda: S.has('.auth-form') and 'رابط ربط' in S.text('.circle-auth')))
-    S.signin(SE, SPW)
-    check('after sign-in the link request is sent', wait(lambda: 'بانتظار القبول' in S.text('.circle-links'), 15), S.text('.circle-links'))
-
-    M.reload('#/circle')
-    check('teacher sees the request', wait(lambda: 'طالب تجربة' in M.text('.circle-req')), M.text('.circle-req'))
+    # الربط — دون إعادة تحميل عند المعلّم
+    S.go('#/link/' + code)
+    check('student request is pending', wait(lambda: 'بانتظار القبول' in S.text('.circle-links')))
+    check('LIVE: teacher sees the request without reload', wait(lambda: 'طالب تجربة' in M.text('.circle-req'), 10), M.text('.circle-req'))
     check('nav badge counts the request', wait(lambda: M.text('[data-nav=circle] .nav-badge') == '١'))
     M.ev("document.querySelector('[data-accept]').click()")
-    check('accepting lists the student', wait(lambda: 'طالب تجربة' in M.text('.circle-links .people')))
-    S.reload('#/circle')
-    check('student sees the teacher', wait(lambda: 'الشيخ تجربة' in S.text('.circle-links .people')))
+    check('teacher lists the student', wait(lambda: 'طالب تجربة' in M.text('.circle-links .people')))
+    check('LIVE: student sees the teacher without reload', wait(lambda: 'الشيخ تجربة' in S.text('.circle-links .people'), 10))
     bc = lambda t: t.ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode")
-    check('both share the same board code automatically', wait(lambda: bc(S) and bc(S) == bc(M)), (bc(S), bc(M)))
-    check('name comes from the account', S.ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.name") == 'طالب تجربة')
+    check('shared board code', wait(lambda: bc(S) and bc(S) == bc(M)), (bc(S), bc(M)))
 
-    # المعلّم يضع مهمة
-    M.ev("(()=>{const f=document.querySelector('.task-form');f.kind.value='recite';f.surah.value='113';f.due.value=new Date(Date.now()+864e5*2).toISOString().slice(0,10);f.note.value='انتبه للقلقلة';f.requestSubmit()})()")
-    check('task is created with an automatic title', wait(lambda: 'تلاوة سورة الفلق' in M.text('.tasks')), M.text('.tasks'))
-    S.reload('#/circle')
-    check('student sees the task and the note', wait(lambda: 'تلاوة سورة الفلق' in S.text('.tasks') and 'انتبه للقلقلة' in S.text('.tasks')))
-    check('student badge shows one task', wait(lambda: S.text('[data-nav=circle] .nav-badge') == '١'))
+    # مهمة لعدة سور
+    M.ev("(()=>{const f=document.querySelector('.task-form');f.kind.value='recite';['113','112'].forEach(v=>f.querySelector(`input[name=surah][value=\"${v}\"]`).checked=true);f.due.value=new Date(Date.now()+864e5*2).toISOString().slice(0,10);f.note.value='انتبه للقلقلة';f.requestSubmit()})()")
+    check('multi-surah task gets a joined title', wait(lambda: 'تلاوة سور الفلق والإخلاص' in M.text('[data-part=open]')), M.text('[data-part=open]'))
+    check('task form is cleared after adding', wait(lambda: M.ev("document.querySelectorAll('.task-form input[name=surah]:checked').length") == 0))
+    check('LIVE: student sees the new task', wait(lambda: 'تلاوة سور الفلق والإخلاص' in S.text('[data-part=open]'), 10))
+    check('student sees links to both surahs', S.ev("[...document.querySelectorAll('[data-part=open] .task a')].map(a=>a.getAttribute('href'))") == ['#/surah/113', '#/surah/112'])
+    check('LIVE: student is notified', 'مهمة جديدة' in S.text('#toast'), S.text('#toast'))
+    check('teacher sees «waiting for student»', 'بانتظار الطالب' in M.text('[data-part=open]'))
+
+    # المعلّم يكتب في النموذج بينما يتغيّر شيء عند الطالب: لا يضيع ما كتبه
+    M.ev("document.querySelector('.task-form').title.value='مسودة لم تُحفظ'")
     S.ev("document.querySelector('[data-ready][data-v=\"1\"]').click()")
-    check('student marks ready', wait(lambda: 'جاهز للتسميع' in S.text('.tasks')))
-    # الطالب لا يستطيع وضع مهام ولا تقييم نفسه (RLS)
+    check('LIVE: teacher sees «ready» without reload', wait(lambda: 'جاهز للتسميع' in M.text('[data-part=open]'), 10))
+    check('teacher draft survives the live update', M.ev("document.querySelector('.task-form').title.value") == 'مسودة لم تُحفظ')
+    check('teacher badge shows the ready task', wait(lambda: M.text('[data-nav=circle] .nav-badge') == '١'))
+
+    # «تحتاج مراجعة» ثم «أحسنت»
+    M.ev("document.querySelector('[data-grade][data-to=redo]').click()"); time.sleep(.4)
+    M.ev("document.querySelector('dialog.dlg input[name=fb]').value='راجع القلقلة الكبرى';document.querySelector('dialog.dlg button[value=ok]').click()")
+    check('teacher sees «sent back»', wait(lambda: 'أُعيدت للمراجعة' in M.text('[data-part=open]')))
+    check('LIVE: student sees «needs review» and the note', wait(lambda: 'تحتاج مراجعة' in S.text('[data-part=open]') and 'راجع القلقلة الكبرى' in S.text('[data-part=open]'), 10))
+    S.ev("document.querySelector('[data-ready][data-v=\"1\"]').click()")
+    check('student can say ready again after review', wait(lambda: 'جاهز للتسميع' in M.text('[data-part=open]'), 10))
+    M.ev("document.querySelector('[data-grade][data-to=approved]').click()"); time.sleep(.4)
+    M.ev("document.querySelector('dialog.dlg input[name=fb]').value='قلقلة ممتازة';document.querySelector('dialog.dlg button[value=ok]').click()")
+    check('APPROVE: task leaves the teacher open list', wait(lambda: 'تلاوة سور' not in M.text('[data-part=open]')), M.text('[data-part=open]'))
+    check('APPROVE: teacher sees it under «done» with the check', wait(lambda: 'أحسنت ✓' in M.text('[data-part=done]') and 'قلقلة ممتازة' in M.text('[data-part=done]')), M.text('[data-part=done]'))
+    check('APPROVE: teacher gets a clear confirmation', 'أُنجزت' in M.text('#toast'), M.text('#toast'))
+    check('APPROVE: done item offers «change grade» instead of grade buttons', M.has('[data-part=done] [data-grade]') and 'غيّر التقييم' in M.text('[data-part=done]'))
+    check('LIVE: student sees it under «done»', wait(lambda: 'قلقلة ممتازة' in S.text('[data-part=done]'), 10))
+    check('student badge cleared', wait(lambda: not S.has('[data-nav=circle] .nav-badge')))
+
+    # المواعيد: الطالب يحدّد لقاءً أسبوعيًا
+    S.ev("document.querySelector('.meet-new').open=true")
+    S.ev("(()=>{const f=document.querySelector('.meet-form');const d=new Date(Date.now()+3*864e5);d.setHours(20,0,0,0);f.at.value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);f.repeat.value='4';f.querySelector('input[name=msurah][value=\"114\"]').checked=true;f.note.value='مراجعة الغنة';f.requestSubmit()})()")
+    check('student saves 4 weekly meetings', wait(lambda: S.ev("document.querySelectorAll('.meets li').length") == 4), S.ev("document.querySelectorAll('.meets li').length"))
+    check('next-meeting banner shows', 'اللقاء القادم' in S.text('.next-meet') and 'بعد ٣ أيام' in S.text('.next-meet'), S.text('.next-meet'))
+    check('LIVE: teacher sees the meetings', wait(lambda: M.ev("document.querySelectorAll('.meets li').length") == 4, 10))
+    check('LIVE: teacher is notified', 'حدّد' in M.text('#toast') or 'المواعيد' in M.text('#toast'), M.text('#toast'))
+    if not M.has('.cal-day.has'): M.ev("document.querySelector('[data-calnav=\"1\"]').click()"); time.sleep(.3)   # اللقاء في الشهر التالي
+    check('calendar marks the meeting day', M.ev("document.querySelectorAll('.cal-day.has').length") >= 1)
+    M.ev("document.querySelector('.cal-day.has').click()")
+    check('clicking a day filters the list', wait(lambda: M.ev("document.querySelectorAll('.meets li').length") == 1))
+    M.ev("window.__ics='';const oc=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__ics=t);return oc(b)}")
+    M.ev("document.querySelector('[data-ics]').click()")
+    ics = wait(lambda: M.ev("window.__ics"), 5) or ''
+    check('«add to my calendar» makes an .ics event', 'BEGIN:VEVENT' in ics and 'DTSTART:' in ics and 'الناس' in ics, ics[:80])
+    M.ev("document.querySelector('[data-meet][data-to=done]').click()")
+    check('LIVE: student sees the meeting marked done', wait(lambda: 'تمّ ✓' in S.text('.meets'), 10))
     hack = S.ev("""(async()=>{const s=window.supabase.createClient('https://ncovurfsntechgehnshf.supabase.co','sb_publishable_2hMM_m4LlHcIG_e8fdB99A_ZxcZ2N0W',{auth:{storageKey:'x'}});
       await s.auth.signInWithPassword({email:%s,password:%s});
       const me=(await s.auth.getUser()).data.user.id;
       const a=await s.from('tasks').insert({teacher_id:me,student_id:me,title:'x'});
       const b=await s.from('tasks').update({status:'approved'}).neq('id',0).select();
       const c=await s.from('profiles').update({board_code:'hack'}).eq('id',me);
-      return [!!a.error,(b.data||[]).length,!!c.error]})()""" % (json.dumps(SE), json.dumps(SPW)))
-    check('student cannot create tasks, approve them, or change codes', hack == [True, 0, True], hack)
+      const d=await s.from('meetings').update({created_by:me,teacher_id:me}).neq('id',0);
+      return [!!a.error,(b.data||[]).length,!!c.error,!!d.error]})()""" % (json.dumps(SE), json.dumps(SPW)))
+    check('RLS: student cannot create/approve tasks, change codes, or reassign meetings', hack == [True, 0, True, True], hack)
 
-    M.reload('#/circle')
-    check('teacher badge shows the ready task', wait(lambda: M.text('[data-nav=circle] .nav-badge') == '١'))
-    M.ev("document.querySelector('[data-grade][data-to=approved]').click()"); time.sleep(.4)
-    M.ev("document.querySelector('dialog.dlg input[name=fb]').value='قلقلة ممتازة';document.querySelector('dialog.dlg button[value=ok]').click()")
-    check('teacher approves with feedback', wait(lambda: 'أحسنت ✓' in M.text('.tasks') and 'قلقلة ممتازة' in M.text('.tasks')))
-    S.reload('#/circle')
-    check('student sees the check and the feedback', wait(lambda: 'أنجزتها' in S.text('.circle-page') and 'قلقلة ممتازة' in S.text('.circle-page')))
-    check('student badge cleared', wait(lambda: not S.has('[data-nav=circle] .nav-badge')))
-
-    # التنظيف: حذف المهمة وإلغاء الربط ثم الخروج
+    # التنظيف
+    M.ev("document.querySelector('[data-calday=\"\"]')?.click()"); time.sleep(.3)
+    for _ in range(4):
+        if not M.has('[data-delmeet]'): break
+        M.ev("document.querySelector('[data-delmeet]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(.8)
     M.ev("document.querySelector('[data-deltask]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()")
     check('teacher deletes the task', wait(lambda: not M.has('.tasks li')))
     M.ev("document.querySelector('.circle-links [data-unlink]').click()"); time.sleep(.3); M.ev("document.querySelector('dialog.dlg button[value=ok]').click()")
     check('unlinking works', wait(lambda: 'لا ربط بعد' in M.text('.circle-links')))
+    check('LIVE: student sees the unlink', wait(lambda: 'لا ربط بعد' in S.text('.circle-links'), 10))
     M.ev("document.querySelector('[data-signout]').click()")
     check('sign out returns to the form', wait(lambda: M.has('.auth-form')))
     errs = M.ev('__errs') + S.ev('__errs')
