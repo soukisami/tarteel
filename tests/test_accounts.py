@@ -145,6 +145,24 @@ try:
     check('«add to my calendar» makes an .ics event', 'BEGIN:VEVENT' in ics and 'DTSTART:' in ics and 'الناس' in ics, ics[:80])
     M.ev("document.querySelector('[data-meet][data-to=done]').click()")
     check('LIVE: student sees the meeting marked done', wait(lambda: 'تمّ ✓' in S.text('.meets'), 10))
+    # من المتصل الآن، والدعوة الفورية، و«ابدأ اللقاء»
+    M.go('#/board/113'); time.sleep(2.5)
+    check('PRESENCE: teacher alone on a board gets «invite <student>»', wait(lambda: 'ادعُ' in M.text('#bdInvite') and 'طالب تجربة' in M.text('#bdInvite'), 12), M.text('#bdInvite'))
+    check('PRESENCE: status says the student is online', 'متصل الآن' in M.text('#bdNet .long'), M.text('#bdNet'))
+    M.ev("document.querySelector('#bdInvite').click()")
+    check('INVITE: student gets a live banner with «join»', wait(lambda: 'يدعوك' in S.text('#liveBanner') and S.ev("document.querySelector('#liveBanner a').getAttribute('href')") == '#/board/113', 10), S.text('#liveBanner'))
+    S.ev("document.querySelector('#liveBanner a').click()")
+    check('INVITE: joining connects both on the board', wait(lambda: 'متصل مع' in S.text('#bdNet .long') and 'متصل مع' in M.text('#bdNet .long'), 25), (S.text('#bdNet'), M.text('#bdNet')))
+    M.go('#/circle'); S.go('#/circle'); time.sleep(1.5)
+    S.ev("document.querySelector('[data-ctab=meets]').click()")
+    S.ev("document.querySelector('.meets [data-start]').click()")
+    check('START: student lands on the surah board', wait(lambda: S.ev("location.hash") == '#/board/114', 5), S.ev("location.hash"))
+    check('START: teacher gets «started the meeting» banner', wait(lambda: 'بدأ اللقاء' in M.text('#liveBanner'), 10), M.text('#liveBanner'))
+    time.sleep(1); S.go('#/circle')
+    check('START: leaving the board asks «did the meeting end?»', wait(lambda: 'انتهى اللقاء' in S.text('dialog.dlg h2'), 5))
+    S.ev("document.querySelector('dialog.dlg button[value=ok]').click()")
+    M.ev("document.querySelector('[data-calday=\"\"]')?.click()")
+    check('START: the meeting is marked done for the teacher', wait(lambda: M.ev("document.querySelectorAll('.meets .st-done').length") >= 2, 10), M.ev("document.querySelectorAll('.meets .st-done').length"))
     hack = S.ev("""(async()=>{const s=window.supabase.createClient('https://ncovurfsntechgehnshf.supabase.co','sb_publishable_2hMM_m4LlHcIG_e8fdB99A_ZxcZ2N0W',{auth:{storageKey:'x'}});
       await s.auth.signInWithPassword({email:%s,password:%s});
       const me=(await s.auth.getUser()).data.user.id;

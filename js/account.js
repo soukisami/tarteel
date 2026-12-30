@@ -97,6 +97,7 @@
     if (before) notifyChanges(before);
     badge(); if (location.hash.startsWith('#/circle')) draw();
     fill();
+    if (A.user && A.me) presenceStart(); else presenceStop();
   }
   // تنبيه بما غيّره الطرف الآخر (عند التحديث المباشر)
   const snapshot = () => ({ notes: new Map((A.notes || []).map(x => [x.id, x.reply])), tasks: new Map(A.tasks.map(t => [t.id, t.status])), meets: new Set(A.meets.map(m => m.id + ':' + m.status + ':' + m.starts_at)), links: new Map(A.links.map(l => [l.id, l.status])) });
@@ -130,7 +131,69 @@
     ['tasks', 'links', 'meetings', 'notes'].forEach(table => chan.on('postgres_changes', { event: '*', schema: 'public', table }, kick));
     chan.subscribe();
   }
-  function unsubscribe() { if (chan) { sb.removeChannel(chan); chan = null; } }
+  function unsubscribe() { if (chan) { sb.removeChannel(chan); chan = null; } presenceStop(); }
+
+  /* ── من المتصل الآن؟ (Realtime Presence) ودعوة فورية إلى السبورة ──
+   * غرفة واحدة لكل حلقة (رمز سبورات المعلّم)، ولا يُعرض إلا من بينك وبينه ربط. */
+  let pres = null, presRoom = '', online = {}, presReady = false;
+  const seenBanner = new Set();
+  const curBoard = () => { const m = location.hash.match(/^#\/board\/(\d+)/); return m ? +m[1] : null; };
+  const boardName = n => 'سبورة سورة ' + surahName(n);
+  const linkedTo = uid => accepted().some(l => l.teacher_id === uid || l.student_id === uid);
+  const roomCode = () => { if (!A.me) return ''; const t = A.me.role === 'teacher' ? A.me : A.people[(accepted()[0] || {}).teacher_id]; return accepted().length && t ? t.board_code || '' : ''; };
+  function presenceStart() {
+    const room = roomCode();
+    if (pres && presRoom === room) return;
+    presenceStop(); if (!room) return;
+    presRoom = room;
+    pres = sb.channel('presence-' + room, { config: { presence: { key: A.user.id }, broadcast: { self: false } } });
+    pres.on('presence', { event: 'sync' }, () => {
+      const prev = online; online = {};
+      Object.entries(pres.presenceState()).forEach(([uid, metas]) => { if (uid === A.user.id || !linkedTo(uid)) return; const m = metas[metas.length - 1] || {}; online[uid] = { uid, name: m.name || (A.people[uid] || {}).name || '', board: m.board || null }; });
+      Object.values(online).forEach(p => { const was = prev[p.uid];
+        if (p.board && (!was || was.board !== p.board) && curBoard() !== p.board) banner(`${esc(p.name)} فتح ${boardName(p.board)}`, p.board, p.uid + ':' + p.board); });
+      document.dispatchEvent(new CustomEvent('tarteel:presence'));
+    }).on('broadcast', { event: 'invite' }, ({ payload: x }) => {
+      if (!x || (x.to && x.to !== A.user.id) || !linkedTo(x.from) || curBoard() === x.n) return;
+      banner(`${esc(x.name)} ${x.meet ? 'بدأ اللقاء — ' : 'يدعوك إلى '}${boardName(x.n)}`, x.n);
+    }).subscribe(st => { if (st === 'SUBSCRIBED') { presReady = true; track(); } });
+  }
+  function presenceStop() { if (pres) { sb.removeChannel(pres); pres = null; presRoom = ''; presReady = false; online = {}; document.dispatchEvent(new CustomEvent('tarteel:presence')); } }
+  const track = () => { if (pres && presReady && A.me) pres.track({ name: A.me.name, board: curBoard() }); };
+  function invite(n, to, meet) {
+    if (!pres) return false;
+    pres.send({ type: 'broadcast', event: 'invite', payload: { from: A.user.id, name: A.me.name, n, to: to || null, meet: !!meet } });
+    return true;
+  }
+  // شريط صغير أعلى الصفحة: «فتح سامي سبورة الإخلاص — انضم»
+  function banner(html, n, key) {
+    if (key && seenBanner.has(key)) return; if (key) seenBanner.add(key);
+    let b = $('#liveBanner');
+    if (!b) { b = document.createElement('div'); b.id = 'liveBanner'; b.className = 'live-banner'; b.setAttribute('role', 'status'); document.body.append(b); }
+    b.innerHTML = `<span class="live-dot"></span><span>${html}</span><a class="btn small primary" href="#/board/${n}">انضم</a><button class="btn small ghost" data-x title="إغلاق">×</button>`;
+    b.hidden = false; $('[data-x]', b).onclick = () => { b.hidden = true; }; $('a', b).onclick = () => { b.hidden = true; };
+    clearTimeout(b._t); b._t = setTimeout(() => { b.hidden = true; }, 45000);
+  }
+  // «ابدأ اللقاء»: يفتح السبورة ويُبلغ الطرف الآخر، وعند الخروج من السبورة يسأل: هل انتهى اللقاء؟
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-start]'); if (!a || !A.me) return;
+    const m = A.meets.find(x => x.id === +a.dataset.start); if (!m) return;
+    const to = A.me.role === 'teacher' ? m.student_id : m.teacher_id, name = (A.people[to] || {}).name || 'الطرف الآخر';
+    sessionStorage.setItem('tarteel.live', String(m.id));
+    invite(m.surahs[0], to, true);
+    toast(online[to] ? `أُبلغ ${name} أنك بدأت اللقاء` : `${name} غير متصل الآن — يرى الدعوة حين يدخل إلى المنصة`, 3500);
+  });
+  let lastHash = location.hash;
+  addEventListener('hashchange', async () => {
+    const was = lastHash; lastHash = location.hash; track();
+    const live = sessionStorage.getItem('tarteel.live');
+    if (live && /^#\/board\//.test(was) && !/^#\/board\//.test(location.hash)) {
+      sessionStorage.removeItem('tarteel.live');
+      const m = A.meets.find(x => x.id === +live); if (!m || m.status !== 'planned') return;
+      const f = await T.dialogBox({ title: 'انتهى اللقاء؟', body: `<p>${fmtWhen(m.starts_at)}${m.surahs.length ? ' — ' + surahsText(m.surahs) : ''}</p><p class="muted">يُسجَّل «تمّ ✓» في المواعيد عندكما.</p>`, ok: 'نعم، تمّ ✓', cancel: 'ليس بعد' });
+      if (f) run(sb.from('meetings').update({ status: 'done' }).eq('id', m.id), 'سُجّل اللقاء — تمّ ✓');
+    }
+  });
 
   /* ── الصفحة ── */
   let app = null;
@@ -619,5 +682,6 @@
     if (location.search.includes('code=')) setTimeout(() => history.replaceState(null, '', location.pathname + (location.hash || '#/circle')), 1500);
   } else { A.ready = true; readyRes(); }
   window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; }, canShare, shareNote,
+    presence: () => Object.values(online), invite: (n, to) => invite(n, to),
     teacherName: () => { const l = accepted()[0]; return l ? partner(l).name : ''; } };
 })();

@@ -352,8 +352,22 @@
       e.className = 'bd-net ' + kind; e.title = text; $('.long', e).textContent = text;
       $('.short', e).textContent = kind === 'on' ? text.replace('متصل مع ', 'مع ') : kind === 'off' ? 'غير متصل' : NET.host && !NET.conns.size ? 'وحدك' : 'اتصال…';
     }
-    const inv = $('#bdInvite'); if (inv) inv.classList.toggle('primary', kind === 'wait' && NET.host && !NET.conns.size);
+    NET.kind = kind; peerUI();
   }
+  // مع الحساب: إن كان الطرف الآخر متصلًا بالمنصة (في صفحة أخرى) تصير «دعوة» دعوةً فورية باسمه
+  function peerUI() {
+    const inv = $('#bdInvite'); if (!inv || !B.active) return;
+    const A = window.ACCOUNT, alone = NET.host && !NET.conns.size;
+    const p = alone && A && A.presence ? A.presence().find(x => x.board !== B.n) : null;
+    inv.dataset.live = p ? p.uid : '';
+    inv.innerHTML = p ? `ادعُ <span class="inv-name">${esc(p.name)}</span>` : 'دعوة';
+    inv.title = p ? `${p.name} متصل الآن — أرسل له دعوة فورية إلى هذه السبورة` : 'انسخ رابطًا يرسَل إلى الطرف الآخر ليدخل إلى هذه السبورة';
+    inv.classList.toggle('primary', !!p || (NET.kind === 'wait' && alone));
+    const e = $('#bdNet');
+    if (e && p) { $('.long', e).textContent = `وحدك — ${p.name} متصل الآن`; e.title = $('.long', e).textContent; e.classList.add('peer'); }
+    else if (e) e.classList.remove('peer');
+  }
+  document.addEventListener('tarteel:presence', peerUI);
   function send(msg, except) { NET.conns.forEach(c => { if (c !== except && c.open) try { c.send(msg); } catch (e) { /* يتجاهل */ } }); }
   async function connect(n) {
     if (!window.Peer) { status('off', 'المشاركة غير متاحة — السبورة محفوظة على جهازك'); return; }
@@ -603,7 +617,11 @@
     $('#bdTipsX').onclick = () => { $('#bdTips').hidden = true; T.state.settings.bdTipsSeen = true; T.save(); };
     $$('[data-add]').forEach(b => b.onclick = () => { addAyah(s.n, +b.dataset.add); if (isPhone()) $('#bdMain').classList.add('noside'); });
     $('#bdRec').onclick = toggleRecord;
-    $('#bdInvite').onclick = () => T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى الطرف الآخر ليدخل إلى هذه السبورة');
+    $('#bdInvite').onclick = e => {
+      const to = e.currentTarget.dataset.live, p = to && window.ACCOUNT.presence().find(x => x.uid === to);
+      if (p && window.ACCOUNT.invite(s.n, to)) T.toast(`أُرسلت الدعوة إلى ${p.name}`, 3000);
+      else T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى الطرف الآخر ليدخل إلى هذه السبورة');
+    };
     $('#bdMe').onclick = async () => {
       const f = await T.dialogBox({ title: 'اسمك', body: '<p>يظهر للطرف الآخر بجانب مؤشّرك وعلى تسجيلاتك.</p>' + T.nameField(), ok: 'حفظ' });
       if (f) setName((f.get('name') || '').trim().slice(0, 24));
