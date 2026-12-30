@@ -56,7 +56,7 @@ try:
     check('first board visit asks for a name', S.ev("!!document.querySelector('dialog.dlg[open] input[name=name]')"))
     S.ev("document.querySelector('dialog.dlg [data-fill=\"الطالب\"]').click()")
     S.ev("document.querySelector('dialog.dlg button[value=ok]').click()"); time.sleep(.3)
-    check('name is saved and shown', S.ev("document.querySelector('#bdName').value") == 'الطالب')
+    check('name is saved and shown', S.ev("document.querySelector('#bdMe').textContent.trim()") == 'الطالب')
     check('tips card shows the first time', S.ev("!document.querySelector('#bdTips').hidden"))
     S.ev("document.querySelector('#bdTipsX').click()")
     check('invite button is highlighted while alone', wait(lambda: S.ev("document.querySelector('#bdInvite').classList.contains('primary')"), 15))

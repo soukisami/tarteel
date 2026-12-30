@@ -17,8 +17,8 @@
   /* ── التخزين (IndexedDB) ── */
   let dbP = null;
   const idb = () => dbP ||= new Promise((ok, no) => {
-    const r = indexedDB.open('tarteel-board', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('boards'); r.result.createObjectStore('audio'); };
+    const r = indexedDB.open('tarteel-board', 2);
+    r.onupgradeneeded = () => { const d = r.result; for (const st of ['boards', 'audio', 'snaps']) if (!d.objectStoreNames.contains(st)) d.createObjectStore(st); };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   });
   const store = (name, mode, f) => idb().then(d => new Promise((ok, no) => {
@@ -27,6 +27,8 @@
   }));
   const dbGet = (st, k) => store(st, 'readonly', s => s.get(k));
   const dbPut = (st, k, v) => store(st, 'readwrite', s => s.put(v, k));
+  const dbDel = (st, k) => store(st, 'readwrite', s => s.delete(k));
+  const dbAll = st => store(st, 'readonly', s => s.getAll());
 
   /* ── الحالة ── */
   const COLORS = ['#1f2937', '#e11d48', '#2563eb', '#059669', '#ea580c', '#9333ea', '#ca8a04'];
@@ -52,7 +54,8 @@
 
   const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
   const newer = (a, b) => !b || a.v > b.v || (a.v === b.v && a.by > b.by);
-  const live = () => [...B.items.values()].filter(it => !it.del).sort((a, b) => a.z - b.z || (a.id > b.id ? 1 : -1));
+  const shown = () => B.view ? B.view.map : B.items;     // ما يُرسم: السبورة الحية أو نسخة محفوظة
+  const live = () => [...shown().values()].filter(it => !it.del).sort((a, b) => a.z - b.z || (a.id > b.id ? 1 : -1));
 
   /* ── الرسم ── */
   function smooth(pts) {
@@ -108,7 +111,7 @@
     }
     if (old) old.replaceWith(g);
     else {
-      const after = [...B.els.entries()].find(([id]) => { const o = B.items.get(id); return o && (o.z > it.z || (o.z === it.z && id > it.id)); });
+      const after = [...B.els.entries()].find(([id]) => { const o = shown().get(id); return o && (o.z > it.z || (o.z === it.z && id > it.id)); });
       after ? B.layer.insertBefore(g, after[1]) : B.layer.append(g);
     }
     B.els.set(it.id, g);
@@ -123,7 +126,8 @@
     if (remote && !newer(it, prev)) return false;
     if (!remote) { it.v = Math.max(Date.now(), prev ? prev.v + 1 : 0); it.by = ME; }
     B.items.set(it.id, it);
-    draw(it);
+    if (!B.view) draw(it);
+    if (!quiet || (remote && !it.del)) B.dirty = true;
     if (!remote && undoable) { B.undo.push({ before: prev ? clone(prev) : null, after: clone(it) }); B.redo = []; }
     if (!quiet) { if (!remote) send({ type: 'op', it }); persist(); }
     if (it.del && B.sel === it.id) select(null);
@@ -138,13 +142,13 @@
     const cur = B.items.get(op.after.id);
     const next = target ? clone(target) : del(op.after);
     next.v = Math.max(Date.now(), (cur ? cur.v : 0) + 1); next.by = ME;
-    B.items.set(next.id, next); draw(next); send({ type: 'op', it: next }); persist();
+    B.items.set(next.id, next); draw(next); send({ type: 'op', it: next }); persist(); B.dirty = true;
     to.push(op);
   }
 
   /* ── الإحداثيات والكاميرا ── */
   function toWorld(cx, cy) { const r = B.svg.getBoundingClientRect(); return [(cx - r.left - B.cam.x) / B.cam.z, (cy - r.top - B.cam.y) / B.cam.z]; }
-  function setCam() { B.cam_g.setAttribute('transform', `translate(${B.cam.x},${B.cam.y}) scale(${B.cam.z})`); cams[B.n] = { ...B.cam }; const zl = $('#bdZoom'); if (zl) zl.textContent = AR(Math.round(B.cam.z * 100)) + '٪'; updateGrid(); }
+  function setCam() { B.cam_g.setAttribute('transform', `translate(${B.cam.x},${B.cam.y}) scale(${B.cam.z})`); cams[B.n] = { ...B.cam }; $$('[data-zoomlabel]').forEach(zl => { zl.textContent = AR(Math.round(B.cam.z * 100)) + '٪'; }); updateGrid(); }
   function zoomAt(f, cx, cy) {
     const r = B.svg.getBoundingClientRect(); cx ??= r.left + r.width / 2; cy ??= r.top + r.height / 2;
     const z = Math.max(.2, Math.min(4, B.cam.z * f)), k = z / B.cam.z;
@@ -191,7 +195,7 @@
   function select(id) { B.sel = id; showSel(); const d = $('#bdDel'); if (d) d.disabled = !id; }
   function showSel() {
     if (!B.over) return; $$('.bd-selbox', B.over).forEach(e => e.remove());
-    const it = B.sel && B.items.get(B.sel); if (!it || it.del) return;
+    const it = B.sel && shown().get(B.sel); if (!it || it.del) return;
     const [x1, y1, x2, y2] = bbox(it), m = 6;
     B.over.append(svgEl('rect', { class: 'bd-selbox', x: x1 - m, y: y1 - m, width: x2 - x1 + 2 * m, height: y2 - y1 + 2 * m, rx: 6, 'stroke-width': 1.5 / B.cam.z }));
   }
@@ -205,7 +209,7 @@
     const pl = e.target.closest && e.target.closest('[data-play]');
     if (pl && B.tool !== 'eraser') { const id = pl.closest('[data-id]').dataset.id; playItem(B.items.get(id)); e.preventDefault(); return; }
     B.svg.setPointerCapture(e.pointerId);
-    const tool = (e.button === 1 || spaceDown) ? 'hand' : B.tool;
+    const tool = (e.button === 1 || spaceDown || B.view) ? 'hand' : B.tool;
     if (tool === 'hand') { act = { t: 'pan', sx: e.clientX, sy: e.clientY, cx: B.cam.x, cy: B.cam.y }; B.svg.classList.add('grabbing'); return; }
     if (tool === 'select') {
       const it = hit(wx, wy, false); select(it ? it.id : null);
@@ -285,8 +289,9 @@
     }
     return [x, y];
   }
+  const viewOnly = () => { if (B.view) toast('هذه نسخة للمراجعة — ارجع إلى السبورة الحية للتعديل', 3000); return !!B.view; };
   function addAyah(n, ai, at) {
-    const s = T.bySurah(n); if (!s) return;
+    const s = T.bySurah(n); if (!s || viewOnly()) return;
     const { mode, wajh } = T.state.settings;
     const { w, h } = T.measureCard(T.ayahCardHTML(s, ai, mode, wajh));
     const [x, y] = freeSpot(w, h, at);
@@ -313,6 +318,7 @@
   async function toggleRecord() {
     const btn = $('#bdRec');
     if (REC.mr) { REC.mr.stop(); return; }
+    if (viewOnly()) return;
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch (e) { toast('لم يُسمح باستعمال الميكروفون', 3000); return; }
@@ -341,7 +347,11 @@
   const NET = { peer: null, conns: new Set(), host: false, room: '', retry: 0, alive: false, cursors: new Map() };
   const hex = b => b.toString(16).padStart(2, '0');
   function status(kind, text) {
-    const e = $('#bdNet'); if (e) { e.className = 'bd-net ' + kind; e.querySelector('span').textContent = text; }
+    const e = $('#bdNet');
+    if (e) {
+      e.className = 'bd-net ' + kind; e.title = text; $('.long', e).textContent = text;
+      $('.short', e).textContent = kind === 'on' ? text.replace('متصل مع ', 'مع ') : kind === 'off' ? 'غير متصل' : NET.host && !NET.conns.size ? 'وحدك' : 'اتصال…';
+    }
     const inv = $('#bdInvite'); if (inv) inv.classList.toggle('primary', kind === 'wait' && NET.host && !NET.conns.size);
   }
   function send(msg, except) { NET.conns.forEach(c => { if (c !== except && c.open) try { c.send(msg); } catch (e) { /* يتجاهل */ } }); }
@@ -401,7 +411,7 @@
       if (first) toast(`${c.peerName} معك على السبورة الآن`, 3000);
       let changed = false;
       (m.items || []).forEach(it => { if (it && it.id && newer(it, B.items.get(it.id))) { B.items.set(it.id, it); changed = true; } });
-      if (changed) { drawAll(); persist(); }
+      if (changed) { if (!B.view) drawAll(); persist(); B.dirty = true; }
       fetchMissingAudio();
     } else if (m.type === 'op' && m.it && m.it.id) {
       if (apply(m.it, { remote: true, quiet: !!m.live })) { if (!m.live) persist(); if (m.it.t === 'voice' && !m.live) fetchMissingAudio(); }
@@ -409,6 +419,7 @@
     else if (m.type === 'getAudio') sendAudio(m.aid, c);
     else if (m.type === 'audio' && m.aid && m.buf) dbPut('audio', m.aid, { mime: m.mime, buf: m.buf }).catch(() => {});
     else if (m.type === 'rec') remoteRec(c, !!m.on);
+    else if (m.type === 'snap' && m.snap && m.snap.id) { dbPut('snaps', m.snap.id, m.snap).catch(() => {}); toast(`حفظ ${c.peerName || 'الطرف الآخر'} نسخة: ${m.snap.name}`, 3500); }
     else if (m.type === 'name') { c.peerName = m.name || 'الطرف الآخر'; status('on', 'متصل مع ' + c.peerName); }
   }
   // «فلان يسجّل شرحًا…» عند الطرف الآخر
@@ -448,48 +459,69 @@
 
   /* ── الصفحة ── */
   const ico = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+  const I = {
+    side: '<path d="M4 5h16v14H4zM15 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    undo: '<path d="M9 7l5-4M9 7l5 4M9 7h6a6 6 0 010 12H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    redo: '<path d="M15 7l-5-4M15 7l-5 4M15 7H9a6 6 0 000 12h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    del: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    clear: '<path d="M4 20h16M6 16l9-11 4 3-9 11H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/>',
+    full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    snaps: '<path d="M12 7v5l3 2M4.5 8A8.5 8.5 0 1 1 3.5 12M3 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0z"/>',
+  };
+  const SHAPES = ['arrow', 'rect', 'ellipse'];
+  const toolBtn = ([id, l, k, p]) => `<button data-tool="${id}" title="${l} (${k})" class="${B.tool === id ? 'on' : ''}">${ico(p)}</button>`;
+  // مجموعة «منتقاة»: في الشاشات الضيقة تُطوى إلى زر واحد يعرض الاختيار الحالي وتفتح عند المرور أو النقر
+  const pick = (name, title, cur, opts) => `<div class="bd-group bd-pick" data-pick="${name}"><button class="bd-cur" title="${title}" aria-haspopup="true">${cur}</button><div class="bd-opts">${opts}</div></div>`;
+  const shapeTool = () => TOOLS.find(t => t[0] === (SHAPES.includes(B.tool) ? B.tool : B.lastShape || 'arrow'));
+  function topHTML(s) {
+    const st = T.state.settings;
+    return `
+      <a class="ts-back" href="#/surah/${s.n}" title="العودة إلى صفحة سورة ${esc(s.name)}">→</a>
+      <h1 class="ts-title">سبورة سورة ${esc(s.name)}</h1>
+      <div class="bd-net wait" id="bdNet" title=""><i></i><span class="long">جارٍ الاتصال…</span><span class="short">اتصال…</span></div>
+      <div class="ts-actions">
+        <button class="btn small" id="bdSnaps" title="احفظ نسخة من السبورة أو راجع النسخ السابقة (Ctrl+S)">${ico(I.snaps)}<span>النسخ</span></button>
+        <button class="btn small" id="bdInvite" title="انسخ رابطًا يرسَل إلى الطرف الآخر ليدخل إلى هذه السبورة">دعوة</button>
+        <button class="btn small ts-me" id="bdMe" title="اسمك كما يظهر للطرف الآخر — اضغط لتغييره">${ico(I.user)}<span>${esc(st.name || 'اسمك؟')}</span></button>
+        <button class="btn small ts-more" id="bdMore" title="المزيد" aria-haspopup="true">⋯</button>
+      </div>`;
+  }
   function pageHTML(s) {
     const st = T.state.settings;
     return `
       <div class="bd-page">
-        <div class="bd-head">
-          <a class="btn small" href="#/surah/${s.n}">→ سورة ${esc(s.name)}</a>
-          <h1>سبورة سورة ${esc(s.name)}</h1>
-          <div class="bd-net wait" id="bdNet"><i></i><span>جارٍ الاتصال…</span></div>
-          <label class="bd-name">اسمك: <input id="bdName" value="${esc(st.name || '')}" placeholder="مثلًا: المعلّم" maxlength="24"></label>
-          <button class="btn small" id="bdInvite" title="أرسل هذا الرابط إلى معلّمك مرة واحدة ليفتح السبورات نفسها">رابط الدعوة</button>
-          <button class="btn small" id="bdExc" title="فتح سبورة Excalidraw الخارجية لهذه السورة">Excalidraw ↗</button>
-        </div>
-        <div class="bd-remote" id="bdRemote" hidden></div>
         <div class="bd-main${st.bdSide === false ? ' noside' : ''}" id="bdMain">
           <aside class="bd-side card">
-            <h3>آيات السورة</h3>
-            <p class="muted">اضغط على آية لإضافتها إلى السبورة بألوان العرض الحالي.</p>
-            <div class="bd-ayat">${s.ayat.map((_, ai) => `<button data-add="${ai}"><b>${AR(ai + 1)}</b><span class="q">${esc(T.segsFor(s, st.wajh)[ai].map(o => o.text).join(''))}</span></button>`).join('')}</div>
+            <h3 title="اضغط على آية لإضافتها إلى السبورة بألوان العرض الحالي">آيات السورة <small>اضغط لإضافتها</small></h3>
+            <div class="bd-ayat">${s.ayat.map((_, ai) => `<button data-add="${ai}" title="أضف الآية ${AR(ai + 1)} إلى السبورة"><b>${AR(ai + 1)}</b><span class="q">${esc(T.segsFor(s, st.wajh)[ai].map(o => o.text).join(''))}</span></button>`).join('')}</div>
             <h3>شرح صوتي</h3>
-            <button class="btn bd-rec" id="bdRec">${ico('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')}<span>سجّل شرحًا</span></button>
-            <p class="muted">يظهر التسجيل على السبورة، ويستمع إليه الطرف الآخر بالضغط عليه.</p>
+            <button class="btn bd-rec" id="bdRec" title="سجّل شرحًا يظهر على السبورة ويسمعه الطرف الآخر">${ico(I.mic)}<span>سجّل شرحًا</span></button>
           </aside>
           <section class="bd-board">
             <div class="bd-tools">
-              <div class="bd-group"><button id="bdSide" title="إظهار/إخفاء قائمة الآيات">${ico('<path d="M4 5h16v14H4zM15 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}</button></div>
-              <div class="bd-group">${TOOLS.map(([id, l, k, p]) => `<button data-tool="${id}" title="${l} (${k})" class="${B.tool === id ? 'on' : ''}">${ico(p)}</button>`).join('')}</div>
-              <div class="bd-group">${COLORS.map(c => `<button data-color="${c}" class="sw ${B.color === c ? 'on' : ''}" style="--c:${c}" title="لون"></button>`).join('')}</div>
-              <div class="bd-group">${WIDTHS.map(w => `<button data-width="${w}" class="${B.width === w ? 'on' : ''}" title="سُمك"><i style="width:${w + 3}px;height:${w + 3}px"></i></button>`).join('')}</div>
-              <div class="bd-group">
-                <button id="bdUndo" title="تراجع (Ctrl+Z)">${ico('<path d="M9 7l5-4M9 7l5 4M9 7h6a6 6 0 010 12H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')}</button>
-                <button id="bdRedo" title="إعادة (Ctrl+Y)">${ico('<path d="M15 7l-5-4M15 7l-5 4M15 7H9a6 6 0 000 12h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')}</button>
-                <button id="bdDel" title="حذف المحدَّد (Delete)" disabled>${ico('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}</button>
+              <div class="bd-group"><button id="bdSide" title="إظهار/إخفاء قائمة الآيات">${ico(I.side)}</button></div>
+              <div class="bd-group bd-toolset">
+                ${TOOLS.filter(t => !SHAPES.includes(t[0])).slice(0, 4).map(toolBtn).join('')}
+                <div class="bd-pick bd-inpick" data-pick="shape"><button class="bd-cur ${SHAPES.includes(B.tool) ? 'on' : ''}" title="الأشكال">${ico(shapeTool()[3])}</button><div class="bd-opts">${TOOLS.filter(t => SHAPES.includes(t[0])).map(toolBtn).join('')}</div></div>
+                ${TOOLS.filter(t => !SHAPES.includes(t[0])).slice(4).map(toolBtn).join('')}
               </div>
-              <div class="bd-group">
-                <button data-zoom="-1" title="تصغير">−</button><span id="bdZoom" class="bd-zoom"></span><button data-zoom="1" title="تكبير">+</button>
-                <button id="bdFit" title="إظهار الكل">${ico('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/>')}</button>
-                <button id="bdClear" title="مسح السبورة">مسح</button>
-                <button id="bdFull" title="ملء الشاشة">${ico('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')}</button>
-                <button id="bdHelp" title="نصائح سريعة">؟</button>
+              ${pick('color', 'اللون', `<i class="sw-dot" style="--c:${B.color}"></i>`, COLORS.map(c => `<button data-color="${c}" class="sw ${B.color === c ? 'on' : ''}" style="--c:${c}" title="لون"></button>`).join(''))}
+              ${pick('width', 'السُّمك', `<i class="w-dot" style="width:${B.width + 3}px;height:${B.width + 3}px"></i>`, WIDTHS.map(w => `<button data-width="${w}" class="${B.width === w ? 'on' : ''}" title="سُمك"><i style="width:${w + 3}px;height:${w + 3}px"></i></button>`).join(''))}
+              <div class="bd-group bd-edit">
+                <button id="bdUndo" title="تراجع (Ctrl+Z)">${ico(I.undo)}</button>
+                <button id="bdRedo" title="إعادة (Ctrl+Y)">${ico(I.redo)}</button>
+                <button id="bdDel" title="حذف المحدَّد (Delete)" disabled>${ico(I.del)}</button>
+                <button id="bdClear" title="مسح السبورة كلها">${ico(I.clear)}</button>
               </div>
+              ${pick('zoom', 'التكبير', '<span class="bd-zoom" data-zoomlabel></span>', `<button data-zoom="-1" title="تصغير">−</button><span class="bd-zoom" data-zoomlabel></span><button data-zoom="1" title="تكبير">+</button><button id="bdFit" title="إظهار الكل">${ico(I.fit)}</button>`)}
+              <div class="bd-group bd-end"><button id="bdFull" title="ملء الشاشة">${ico(I.full)}</button></div>
             </div>
             <div class="bd-wrap" id="bdWrap">
+              <div class="bd-remote" id="bdRemote" hidden></div>
+              <div class="bd-viewbar" id="bdViewbar" hidden></div>
               <div class="bd-tips" id="bdTips" ${st.bdTipsSeen ? 'hidden' : ''}>
                 <button class="bd-x" id="bdTipsX" title="إغلاق">×</button>
                 <h4>نصائح سريعة</h4>
@@ -497,8 +529,8 @@
                   <li>اختر <b>القلم</b> وارسم؛ يراه الطرف الآخر وأنت ترسم، ويرى مؤشّرك واسمك.</li>
                   <li>أضف <b>آية</b> من القائمة، واضغط ▶ على بطاقتها لسماع التلاوة.</li>
                   <li><b>سجّل شرحًا</b> صوتيًا ليُسمع نطق الكلمة أو الحكم متى شاء.</li>
+                  <li>السبورة تُحفظ وحدها، وتُحفظ <b>نسخة لكل يوم</b> تلتقيان فيه؛ راجعها من زر «النسخ».</li>
                   <li>حرّك السبورة بـ <kbd>مسافة</kbd> + السحب، وكبّر بـ <kbd>Ctrl</kbd> + العجلة. تراجع بـ <kbd>Ctrl+Z</kbd>.</li>
-                  <li>انقر مرتين على نص أو تسجيل لتعديله.</li>
                 </ul>
               </div>
               <svg class="bd-svg tool-${B.tool}" id="bdSvg">
@@ -511,7 +543,14 @@
         </div>
       </div>`;
   }
-  function setTool(t) { B.tool = t; if (B.textBox) commitText(); $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); B.svg.setAttribute('class', 'bd-svg tool-' + t); if (t !== 'select') select(null); }
+  function setTool(t) {
+    if (B.view) return;
+    B.tool = t; if (B.textBox) commitText();
+    $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+    if (SHAPES.includes(t)) B.lastShape = t;
+    const sc = $('[data-pick=shape] .bd-cur'); if (sc) { sc.innerHTML = ico(shapeTool()[3]); sc.classList.toggle('on', SHAPES.includes(t)); }
+    B.svg.setAttribute('class', 'bd-svg tool-' + t); if (t !== 'select') select(null);
+  }
 
   function bindPage(s) {
     B.svg = $('#bdSvg'); B.cam_g = $('#bdCam'); B.layer = $('#bdLayer'); B.over = $('#bdOver'); B.wrap = $('#bdWrap');
@@ -531,30 +570,128 @@
       else { B.cam.x -= e.deltaX; B.cam.y -= e.deltaY; setCam(); }
     }, { passive: false });
     $$('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+    $('[data-pick=shape] .bd-cur').onclick = e => { if (!e.currentTarget.parentElement.classList.contains('open')) setTool(shapeTool()[0]); };
+    // المجموعات المطويّة: نقرة تفتح/تغلق (للّمس)، واختيار عنصر يغلقها
+    $$('.bd-pick').forEach(pk => {
+      const cur = $('.bd-cur', pk);
+      cur.addEventListener('click', () => { if (getComputedStyle(cur).display === 'none') return; const o = !pk.classList.contains('open'); $$('.bd-pick.open').forEach(x => x.classList.remove('open')); pk.classList.toggle('open', o); pk.classList.remove('shut'); });
+      $('.bd-opts', pk).addEventListener('click', e => { if (e.target.closest('button') && getComputedStyle(cur).display !== 'none') { pk.classList.remove('open'); pk.classList.add('shut'); } });
+      pk.addEventListener('mouseleave', () => pk.classList.remove('shut'));
+    });
+    document.addEventListener('pointerdown', B.closePicks = e => { if (!e.target.closest('.bd-pick')) $$('.bd-pick.open').forEach(x => x.classList.remove('open')); });
     $$('[data-color]').forEach(b => b.onclick = () => {
       B.color = b.dataset.color; $$('[data-color]').forEach(x => x.classList.toggle('on', x === b));
+      $('[data-pick=color] .sw-dot').style.setProperty('--c', B.color);
       const it = B.sel && B.items.get(B.sel); if (it && 'c' in it) apply({ ...clone(it), c: B.color });
       if (['select', 'hand', 'eraser'].includes(B.tool)) { if (!it) setTool('pen'); }
     });
-    $$('[data-width]').forEach(b => b.onclick = () => { B.width = +b.dataset.width; $$('[data-width]').forEach(x => x.classList.toggle('on', x === b)); });
+    $$('[data-width]').forEach(b => b.onclick = () => { B.width = +b.dataset.width; $$('[data-width]').forEach(x => x.classList.toggle('on', x === b)); Object.assign($('[data-pick=width] .w-dot').style, { width: B.width + 3 + 'px', height: B.width + 3 + 'px' }); });
     $('#bdUndo').onclick = () => undoRedo(B.undo, B.redo);
     $('#bdRedo').onclick = () => undoRedo(B.redo, B.undo);
     $('#bdDel').onclick = () => { const it = B.sel && B.items.get(B.sel); if (it) apply(del(it)); };
     $$('[data-zoom]').forEach(b => b.onclick = () => zoomAt(+b.dataset.zoom > 0 ? 1.25 : .8));
     $('#bdFit').onclick = fitAll;
     $('#bdClear').onclick = async () => {
-      if (!live().length) return;
+      if (viewOnly() || !live().length) return;
       if (await T.dialogBox({ title: 'مسح السبورة؟', body: '<p>سيُمسح كل ما على سبورة هذه السورة عندك وعند الطرف الآخر. يمكنك التراجع بـ Ctrl+Z.</p>', ok: 'امسح الكل', danger: true })) live().forEach(it => apply(del(it)));
     };
     $('#bdSide').onclick = () => { const m = $('#bdMain'); m.classList.toggle('noside'); T.state.settings.bdSide = !m.classList.contains('noside'); T.save(); };
     $('#bdFull').onclick = () => { const pg = $('.bd-page'); document.fullscreenElement ? document.exitFullscreen() : pg.requestFullscreen && pg.requestFullscreen().catch(() => {}); };
-    $('#bdHelp').onclick = () => { $('#bdTips').hidden = !$('#bdTips').hidden; };
     $('#bdTipsX').onclick = () => { $('#bdTips').hidden = true; T.state.settings.bdTipsSeen = true; T.save(); };
     $$('[data-add]').forEach(b => b.onclick = () => addAyah(s.n, +b.dataset.add));
     $('#bdRec').onclick = toggleRecord;
-    $('#bdName').onchange = e => { T.state.settings.name = e.target.value.trim(); T.save(); send({ type: 'name', name: T.state.settings.name }); };
-    $('#bdInvite').onclick = () => T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى معلّمك ليفتحه مرة واحدة');
-    $('#bdExc').onclick = () => T.openBoard(s.n);
+    $('#bdInvite').onclick = () => T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى الطرف الآخر ليدخل إلى هذه السبورة');
+    $('#bdMe').onclick = async () => {
+      const f = await T.dialogBox({ title: 'اسمك', body: '<p>يظهر للطرف الآخر بجانب مؤشّرك وعلى تسجيلاتك.</p>' + T.nameField(), ok: 'حفظ' });
+      if (f) setName((f.get('name') || '').trim().slice(0, 24));
+    };
+    $('#bdSnaps').onclick = () => snapsDialog(s);
+    $('#bdMore').onclick = e => moreMenu(s, e.currentTarget);
+  }
+  function setName(name) {
+    T.state.settings.name = name; T.save(); send({ type: 'name', name });
+    const b = $('#bdMe span'); if (b) b.textContent = name || 'اسمك؟';
+  }
+  function moreMenu(s, btn) {
+    const pop = $('#popover'), r = btn.getBoundingClientRect();
+    pop.innerHTML = `<div class="menu" role="menu">
+      <button role="menuitem" data-m="tips"><span>نصائح سريعة</span></button>
+      <button role="menuitem" data-m="exc"><span>افتح في Excalidraw ↗<small>سبورة خارجية في تبويب جديد</small></span></button></div>`;
+    pop.hidden = false; pop.style.width = '230px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - 238, r.left)) + 'px'; pop.style.top = r.bottom + 6 + 'px';
+    $('[data-m=tips]', pop).onclick = () => { pop.hidden = true; $('#bdTips').hidden = false; };
+    $('[data-m=exc]', pop).onclick = () => { pop.hidden = true; T.openBoard(s.n); };
+    setTimeout(() => { const off = e => { if (!pop.contains(e.target)) { pop.hidden = true; document.removeEventListener('pointerdown', off); } }; document.addEventListener('pointerdown', off); });
+  }
+
+  /* ── النسخ المحفوظة (للمراجعة) ──
+   * يدويًا: «احفظ نسخة» (Ctrl+S) وتصل النسخة إلى الطرف الآخر أيضًا.
+   * تلقائيًا: نسخة واحدة لكل سورة في كل يوم تتغيّر فيه السبورة («لقاء <التاريخ>»)، تُحدَّث عند المغادرة. */
+  const dayKey = (d = new Date()) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const fmtDate = (ms, time) => new Date(ms).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', ...(time ? { hour: 'numeric', minute: '2-digit' } : {}) });
+  const snapOf = (n, extra) => ({ n, at: Date.now(), by: (T.state.settings.name || '').trim(), items: [...B.items.values()].filter(it => !it.del).map(clone), ...extra });
+  async function autoSnap() {
+    if (!B.dirty || B.n == null) return;
+    B.dirty = false;
+    const snap = snapOf(B.n, { id: `auto-${B.n}-${dayKey()}`, auto: true, name: 'لقاء ' + fmtDate(Date.now()) });
+    if (!snap.items.length) return;
+    await dbPut('snaps', snap.id, snap).catch(() => {});
+  }
+  async function saveSnap(name) {
+    const snap = snapOf(B.n, { id: 'snap-' + uid(), name });
+    await dbPut('snaps', snap.id, snap); send({ type: 'snap', snap });
+    toast('حُفظت النسخة: ' + name, 3000);
+  }
+  async function saveSnapDialog() {
+    if (B.view || !live().length) { toast(B.view ? 'أنت تعرض نسخة محفوظة' : 'السبورة فارغة'); return; }
+    const s = T.bySurah(B.n);
+    const f = await T.dialogBox({ title: 'احفظ نسخة', body: `<p>تُحفظ صورة من السبورة الآن كما هي (مع التسجيلات) لتراجعها لاحقًا، وتصل إلى الطرف الآخر إن كان متصلًا.</p>
+      <label class="dlg-field">اسم النسخة<input name="name" value="${esc('سورة ' + s.name + ' — ' + fmtDate(Date.now()))}" maxlength="60"></label>`, ok: 'احفظ' });
+    const name = f && (f.get('name') || '').trim(); if (name) saveSnap(name);
+  }
+  async function snapsDialog(s) {
+    await autoSnap();
+    const all = ((await dbAll('snaps').catch(() => [])) || []).filter(x => x.n === s.n).sort((a, b) => b.at - a.at);
+    const row = x => `<li><div><b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${AR(x.items.length)} عنصرًا${x.by ? ' · ' + esc(x.by) : ''}</small></div>
+      <button type="button" class="btn small primary" data-view="${x.id}">راجِع</button><button type="button" class="btn small" data-rm="${x.id}" title="حذف النسخة">حذف</button></li>`;
+    await T.dialogBox({
+      title: 'نسخ سبورة سورة ' + esc(s.name), wide: true, ok: null, cancel: 'إغلاق',
+      body: `<button type="button" class="btn primary" data-savenow>${ico(I.snaps)}احفظ نسخة الآن</button>
+        ${all.length ? `<ul class="snaps">${all.map(row).join('')}</ul>` : '<p class="muted">لا نسخ بعد. تُحفظ نسخة تلقائية لكل يوم تُستعمل فيه السبورة، ويمكنك حفظ نسخة باسم متى شئت.</p>'}`,
+      onOpen: d => {
+        $('[data-savenow]', d).onclick = () => { d.close(); saveSnapDialog(); };
+        $$('[data-view]', d).forEach(b => b.onclick = () => { d.close(); viewSnap(all.find(x => x.id === b.dataset.view)); });
+        $$('[data-rm]', d).forEach(b => b.onclick = async () => { await dbDel('snaps', b.dataset.rm); b.closest('li').remove(); toast('حُذفت النسخة'); });
+      },
+    });
+  }
+  function viewSnap(snap) {
+    if (!snap) return;
+    if (B.textBox) commitText();
+    B.view = { snap, map: new Map(snap.items.map(it => [it.id, it])) }; B.liveCam = { ...B.cam };
+    select(null); drawAll(); fitAll();
+    $('.bd-page').classList.add('viewing');
+    const vb = $('#bdViewbar');
+    vb.innerHTML = `<span>📖 تراجع نسخة: <b>${esc(snap.name)}</b> — للقراءة فقط</span>
+      <button class="btn small" data-v="restore" title="اجعل السبورة الحية مثل هذه النسخة">استعِد هذه النسخة</button>
+      <button class="btn small primary" data-v="back">عودة إلى السبورة الحية</button>`;
+    vb.hidden = false;
+    $('[data-v=back]', vb).onclick = exitView;
+    $('[data-v=restore]', vb).onclick = async () => {
+      if (!await T.dialogBox({ title: 'استعادة النسخة؟', body: '<p>ستصبح السبورة الحية (عندك وعند الطرف الآخر) مثل هذه النسخة. تُحفظ نسخة من الحالية أولًا.</p>', ok: 'استعِد' })) return;
+      const keep = snapOf(B.n, { id: 'snap-' + uid(), name: 'قبل الاستعادة — ' + fmtDate(Date.now(), true) });
+      if (keep.items.length) await dbPut('snaps', keep.id, keep);
+      const ids = new Set(snap.items.map(it => it.id));
+      exitView();
+      [...B.items.values()].filter(it => !it.del && !ids.has(it.id)).forEach(it => apply(del(it)));
+      snap.items.forEach(it => apply(clone(it)));
+      fitAll(); toast('استُعيدت النسخة', 3000);
+    };
+  }
+  function exitView() {
+    if (!B.view) return;
+    B.view = null; $('.bd-page').classList.remove('viewing'); $('#bdViewbar').hidden = true;
+    drawAll(); if (B.liveCam) { B.cam = B.liveCam; setCam(); }
   }
   async function renameVoice(it) {
     const f = await T.dialogBox({ title: 'اسم التسجيل', body: `<label class="dlg-field">الاسم<input name="label" value="${esc(it.label)}" maxlength="40"></label>`, ok: 'حفظ' });
@@ -566,10 +703,12 @@
     st.bdWelcomed = true; T.save();
     const f = await T.dialogBox({ title: 'ما اسمك؟', body: '<p>يظهر اسمك للطرف الآخر بجانب مؤشّرك وعلى تسجيلاتك الصوتية.</p>' + T.nameField(), ok: 'حفظ', cancel: 'لاحقًا' });
     const name = f && (f.get('name') || '').trim().slice(0, 24);
-    if (name) { st.name = name; T.save(); const i = $('#bdName'); if (i) i.value = name; send({ type: 'name', name }); }
+    if (name) setName(name);
   }
   function onKey(e) {
     if (!B.active || e.target.closest('input, textarea, select, dialog')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveSnapDialog(); return; }
+    if (B.view && e.code !== 'Space') { if (e.key === 'Escape') exitView(); return; }
     if (e.code === 'Space') { if (!spaceDown) { spaceDown = true; B.svg.classList.add('panning'); } e.preventDefault(); return; }
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); (k === 'y' || e.shiftKey) ? undoRedo(B.redo, B.undo) : undoRedo(B.undo, B.redo); return; }
@@ -584,7 +723,9 @@
   async function open(n, app) {
     const s = T.bySurah(n); if (!s) { location.hash = '#/'; return; }
     B.n = s.n; B.active = true; B.items = new Map(); B.els = new Map(); B.undo = []; B.redo = []; B.sel = null;
+    B.view = null; B.dirty = false;
     app.innerHTML = pageHTML(s);
+    $('#topSlot').innerHTML = topHTML(s);
     bindPage(s);
     await document.fonts.ready;
     const saved = await dbGet('boards', s.n).catch(() => null);
@@ -601,7 +742,12 @@
     B.active = false; if (B.textBox) commitText();
     if (REC.mr) REC.mr.stop();
     AUD.pause(); clearTimeout(B.saveT); dbPut('boards', B.n, [...B.items.values()]).catch(() => {});
+    autoSnap(); B.view = null;
+    document.removeEventListener('pointerdown', B.closePicks);
+    $('#topSlot').innerHTML = '';
     disconnect(); B.n = null;
   }
+  // إغلاق التبويب أو إخفاؤه: نحفظ السبورة ونسخة اليوم
+  addEventListener('visibilitychange', () => { if (document.hidden && B.active) { dbPut('boards', B.n, [...B.items.values()]).catch(() => {}); autoSnap(); } });
   window.BOARD = { open, leave, queueAyah: (n, ai) => { queued = { n: +n, ai }; } };
 })();

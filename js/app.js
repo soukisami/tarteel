@@ -834,16 +834,17 @@
       <div class="dlg-chips">${['المعلّم', 'الطالب'].map(x => `<button type="button" class="chip" data-fill="${x}">${x}</button>`).join('')}</div>`;
 
   // نافذة حوار موحّدة (بدل prompt/confirm)؛ تعيد FormData عند التأكيد وnull عند الإلغاء
-  function dialogBox({ title, body, ok = 'حسنًا', cancel = 'إلغاء', danger = false }) {
+  function dialogBox({ title, body, ok = 'حسنًا', cancel = 'إلغاء', danger = false, onOpen, wide = false }) {
     return new Promise(res => {
-      const d = document.createElement('dialog'); d.className = 'dlg';
+      const d = document.createElement('dialog'); d.className = 'dlg' + (wide ? ' wide' : '');
       d.innerHTML = `<form method="dialog"><h2>${title}</h2>${body}<div class="dlg-actions">
-        <button value="ok" class="btn ${danger ? 'danger' : 'primary'}">${ok}</button>${cancel ? `<button value="cancel" class="btn" formnovalidate>${cancel}</button>` : ''}</div></form>`;
+        ${ok ? `<button value="ok" class="btn ${danger ? 'danger' : 'primary'}">${ok}</button>` : ''}${cancel ? `<button value="cancel" class="btn" formnovalidate>${cancel}</button>` : ''}</div></form>`;
       document.body.append(d);
       $$('[data-fill]', d).forEach(b => b.onclick = () => { const i = $('input[name=name]', d); i.value = b.dataset.fill; i.focus(); });
       d.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });
       d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? new FormData($('form', d)) : null; d.remove(); res(v); });
       d.showModal();
+      if (onOpen) onOpen(d);
       const i = $('input', d); if (i) { i.focus(); i.select(); }
     });
   }
