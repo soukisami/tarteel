@@ -1002,3 +1002,6 @@ a.acct-item:hover { border-color: var(--gold); }
 .inv-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 @media (max-width: 700px) { .inv-name { max-width: 60px; } .live-banner { top: 64px; } }
 .top-slot .bd-net { flex: none; }
+/* لقاء المراجعة */
+.chip.review-chip { --c: var(--ink3); }
+.review-note { margin: 4px 0 0; font-size: 14px; }

@@ -1,1 +1,3 @@
 audio/
+tools/.cache/
+__pycache__/

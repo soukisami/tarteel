@@ -72,7 +72,7 @@
 
   function visibleRules(s, mode) {
     const focus = focusOf(s);
-    if (mode === 'lesson') return focus;
+    if (mode === 'lesson') return focus.length ? focus : learnedBefore(s);   // لقاء المراجعة: ما سبق تعلّمه
     if (mode === 'review') return [...focus, ...learnedBefore(s)];
     if (mode === 'all') return [...focus, ...RULE_IDS.filter(r => !focus.includes(r))];
     return [];
@@ -638,7 +638,7 @@
           return `<a class="card jnode ${st}${here ? ' here' : ''}" href="#/surah/${s.n}">
             <div class="jbadge">${STAR}<b>${AR(i + 1)}</b></div>
             <div><h3>سورة ${s.name}${here ? '<small class="here-tag">أنت هنا</small>' : ''}</h3><div class="meta">رقمها ${AR(s.n)} — آياتها ${AR(s.ayat.length)}<span class="jtask" data-jtask="${s.n}"></span></div>
-              <div class="chips">${focusOf(s).map(r => `<span class="chip" style="--c:${RULES[r].color}">${RULES[r].name}</span>`).join('')}</div></div>
+              <div class="chips">${focusOf(s).length ? focusOf(s).map(r => `<span class="chip" style="--c:${RULES[r].color}">${RULES[r].name}</span>`).join('') : '<span class="chip review-chip">مراجعة</span>'}</div></div>
             <span class="status-pill ${st}">${statusName[st]}</span>
           </a>`;
         }).join('')}
@@ -720,8 +720,8 @@
 
         <aside class="side">
           <div class="card lesson-head">
-            <h2>أحكام هذا اللقاء</h2>
-            <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">${focus.map(r => `<button class="chip" data-jump="${r}" style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('')}</div>
+            <h2>${focus.length ? 'أحكام هذا اللقاء' : 'لقاء مراجعة'}</h2>
+            ${focus.length ? `<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">${focus.map(r => `<button class="chip" data-jump="${r}" style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('')}</div>` : '<p class="muted review-note">لا حكم جديد في هذه السورة: نطبّق ما تعلّمناه، وتظهر أحكامه ملوّنة.</p>'}
             ${s.tip ? `<p class="tip"><b>توجيه:</b> ${s.tip}</p>` : ''}
             ${s.qalun.length ? `<ul class="qalun-notes">${s.qalun.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
             ${review.length ? `<div style="margin-top:12px;font-size:13px" class="muted">للمراجعة مما سبق:</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${review.filter(r => counts[r]).map(r => `<button class="chip" data-spot="${r}" data-review style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('') || '<span class="muted" style="font-size:13px">لا مواضع في هذه السورة</span>'}</div>` : ''}

@@ -30,7 +30,10 @@ try:
 
     # المسار
     check('first visit shows «طريقة اللقاء» at the top', ev("!!document.querySelector('.hero + .section-title + .method')"))
-    check('progress ring shows 0 of 10', '٠' in txt('.ring') and '١٠' in txt('.ring'), txt('.ring'))
+    total = ev("window.SURAHS.length.toLocaleString('ar-u-nu-arab')")
+    check('progress ring shows 0 of all surahs', '٠' in txt('.ring') and total in txt('.ring'), txt('.ring'))
+    check('Juz Amma is complete (no «coming soon» surahs)', ev("document.querySelectorAll('.jnode.locked').length") == 0 and ev("document.querySelectorAll('.jnode').length") == 37)
+    check('revision lessons are marked on the path', ev("[...document.querySelectorAll('.review-chip')].length") > 10)
     check('«you are here» marks the next surah', ev("document.querySelectorAll('.jnode.here').length") == 1 and 'الناس' in txt('.jnode.here h3'))
     go('#/rules'); go('#/')
     check('later visits fold «طريقة اللقاء» to the bottom', ev("document.querySelectorAll('.method').length==1 && !!document.querySelector('details.method-more .method')"))
