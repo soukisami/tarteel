@@ -550,19 +550,26 @@ main:has(> .surah-layout) { padding-bottom: 0; }
 .bd-cursor path { fill: #e11d48; stroke: #fff; stroke-width: 1.5; }
 .bd-cursor text { font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #e11d48; stroke-width: 6px; stroke-linejoin: round; }
 .bd-textbox { position: absolute; z-index: 2; min-width: 160px; min-height: 1.6em; resize: both; font-family: 'Cairo', sans-serif; font-weight: 700; line-height: 1.5; background: rgba(255,255,255,.9); border: 2px dashed #2563eb; border-radius: 8px; padding: 0 4px; outline: none; }
-@media (max-width: 980px) {
+@media (max-width: 980px) { .bd-main { grid-template-columns: 210px 1fr; } }
+@media (max-width: 700px) {
   .bd-page { height: auto; }
   .bd-main { grid-template-columns: 1fr; }
   .bd-side { max-height: 220px; }
   .bd-board { height: 70vh; }
   }
+/* السبورة على الشاشات المتوسطة: أيقونات التنقل بلا أسماء ليتسع رأس السبورة */
+@media (min-width: 701px) and (max-width: 1180px) {
+  body.wide .mainnav a span { display: none; }
+  body.wide .mainnav a { padding: 8px 12px; display: grid; place-items: center; }
+  body.wide .mainnav .nav-ico { display: block; width: 20px; height: 20px; }
+}
 /* السبورة بعرض الصفحة كاملًا */
 body.wide main { max-width: none; padding: 12px clamp(10px, 1.5vw, 20px) 12px; }
 .bd-main.noside { grid-template-columns: 1fr; }
 .bd-main.noside .bd-side { display: none; }
 .bd-page:fullscreen { height: 100vh; padding: 12px; }
 .bd-remote { align-self: center; font-size: 14px; font-weight: 800; color: #b91c1c; background: #fee2e2; padding: 4px 16px; border-radius: 999px; animation: glowtext 1.4s ease-in-out infinite; }
-.bd-tips { position: absolute; z-index: 3; top: 12px; inset-inline-start: 12px; max-width: 340px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 6px; box-shadow: var(--shadow); font-size: 13px; }
+.bd-tips { position: absolute; z-index: 3; top: 62px; inset-inline-start: 12px; max-width: 340px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 6px; box-shadow: var(--shadow); font-size: 13px; }
 .bd-tips h4 { margin: 0 0 6px; color: var(--primary); font-size: 15px; }
 .bd-tips ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 5px; line-height: 1.6; }
 .bd-tips kbd { font-family: inherit; font-size: 11px; background: var(--bg2); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
@@ -607,50 +614,58 @@ body.wide .brand small { display: none; }
 .bd-side h3 small { font-size: 11px; font-weight: 600; color: var(--ink3); margin-inline-start: 4px; }
 .bd-side h3 + .bd-ayat { margin-top: 8px; }
 
-/* شريط الأدوات في سطر واحد: تُطوى المجموعات تدريجيًا حسب عرض السبورة
-   (الألوان ← السُّمك ← الأشكال ← التكبير)، والمجموعة المطويّة زرّ يعرض الاختيار الحالي
-   وتنسدل خياراتها عند المرور بالفأرة أو النقر. */
+/* شريط الأدوات عائم داخل السبورة: الأدوات والنمط والتراجع في شريط واحد أعلى الوسط،
+   والتكبير وملء الشاشة في الزاوية، وإظهار الآيات في الزاوية الأخرى.
+   حين تضيق السبورة (الهاتف) ينزل الشريط إلى الأسفل قرب الإبهام وتنفتح اختياراته إلى الأعلى. */
 .bd-board { container: board / inline-size; }
-.bd-tools { flex-wrap: nowrap; align-items: center; position: relative; z-index: 4; }
-.bd-tools > .bd-end { margin-inline-start: auto; }
+.bd-tools { position: absolute; z-index: 4; top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; padding: 3px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 14px rgba(60, 40, 10, .10); max-width: calc(100% - 20px); }
+.bd-tools > .bd-group { background: transparent; }
+.bd-tools > .bd-group + .bd-group { border-inline-start: 1px solid var(--line); border-radius: 0; padding-inline-start: 4px; margin-inline-start: 2px; }
+.bd-corner { position: absolute; z-index: 4; top: 10px; display: flex; gap: 6px; }
+.bd-c-side { inset-inline-start: 10px; }
+.bd-c-end { inset-inline-end: 10px; }
+.bd-zoombar { position: absolute; z-index: 4; bottom: 10px; inset-inline-end: 10px; }
+.bd-corner.bd-group, .bd-zoombar { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(60, 40, 10, .08); }
+.bd-zoombar button { min-width: 30px; }
+.bd-zoombar .bd-zoom { min-width: 50px; font-size: 12px; font-weight: 700; }
+#bdDel:disabled { display: none; }
 .bd-pick { position: relative; }
-.bd-pick > .bd-cur { display: none; position: relative; cursor: pointer; }
-.bd-pick > .bd-opts { display: contents; }
-.bd-inpick { display: contents; }
+.bd-pick > .bd-cur { position: relative; cursor: pointer; }
 .bd-pick > .bd-cur::after { content: ''; position: absolute; bottom: 2px; inset-inline-start: 2px; border: 3px solid transparent; border-top-color: currentColor; opacity: .5; }
-.sw-dot { width: 20px; height: 20px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--c); }
-.w-dot { display: block; border-radius: 50%; background: currentColor; }
-.bd-pick > .bd-opts::before { content: ''; position: absolute; inset-inline: 0; top: -10px; height: 10px; }
-@container board (max-width: 1080px) {
-  [data-pick=color] > .bd-cur { display: grid; }
-  [data-pick=color] > .bd-opts { display: none; position: absolute; top: 100%; inset-inline-start: -4px; z-index: 6; gap: 2px; padding: 6px; margin-top: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
-  [data-pick=color]:is(:hover, .open):not(.shut) > .bd-opts { display: flex; }
-}
-@container board (max-width: 930px) {
-  [data-pick=width] > .bd-cur { display: grid; }
-  [data-pick=width] > .bd-opts { display: none; position: absolute; top: 100%; inset-inline-start: -4px; z-index: 6; gap: 2px; padding: 6px; margin-top: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
-  [data-pick=width]:is(:hover, .open):not(.shut) > .bd-opts { display: flex; }
-}
-@container board (max-width: 830px) {
+.bd-pick > .bd-opts { display: none; position: absolute; top: 100%; inset-inline-start: -4px; z-index: 6; gap: 4px; padding: 6px; margin-top: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.bd-pick > .bd-opts::before { content: ''; position: absolute; inset-inline: 0; top: -12px; height: 12px; }
+.bd-pick:is(:hover, .open):not(.shut) > .bd-opts { display: flex; }
+[data-pick=style] > .bd-opts { flex-direction: column; }
+.bd-row { display: flex; gap: 2px; align-items: center; }
+.bd-row + .bd-row { border-top: 1px solid var(--line); padding-top: 4px; }
+.sw-dot { display: block; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--c); }
+/* الأشكال: ظاهرة في الشريط إن اتسعت السبورة، وتُطوى في زر واحد إن ضاقت */
+.bd-inpick { display: contents; }
+.bd-inpick > .bd-cur { display: none; }
+.bd-inpick > .bd-opts { display: contents; }
+@container board (max-width: 760px) {
   .bd-inpick { display: block; }
-  [data-pick=shape] > .bd-cur { display: grid; }
-  [data-pick=shape] > .bd-opts { display: none; position: absolute; top: 100%; inset-inline-start: -4px; z-index: 6; gap: 2px; padding: 6px; margin-top: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
-  [data-pick=shape]:is(:hover, .open):not(.shut) > .bd-opts { display: flex; }
+  .bd-inpick > .bd-cur { display: grid; }
+  .bd-inpick > .bd-opts { display: none; }
+  .bd-inpick:is(:hover, .open):not(.shut) > .bd-opts { display: flex; }
 }
-@container board (max-width: 720px) {
-  [data-pick=zoom] > .bd-cur { display: grid; }
-  [data-pick=zoom] > .bd-opts { display: none; position: absolute; top: 100%; inset-inline-start: -4px; z-index: 6; gap: 2px; padding: 6px; margin-top: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
-  [data-pick=zoom]:is(:hover, .open):not(.shut) > .bd-opts { display: flex; }
+@container board (max-width: 600px) {
+  .bd-tools { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .bd-zoombar { bottom: auto; top: 10px; inset-inline-end: 56px; }
+  .bd-tools .bd-group button { min-width: 32px; padding: 0 4px; }
+  .bd-pick > .bd-opts { top: auto; bottom: 100%; margin: 0 0 8px; }
+  .bd-pick > .bd-opts::before { top: auto; bottom: -12px; }
+  [data-pick=style] > .bd-opts { inset-inline-start: auto; inset-inline-end: -40px; }
 }
-@container board (max-width: 720px) { [data-pick=zoom] > .bd-cur { min-width: 52px; } }
-@container board (max-width: 560px) { .bd-tools { flex-wrap: wrap; } }
+@container board (max-width: 400px) { .bd-tools [data-tool=hand] { display: none; } }
 
 /* إشعار التسجيل وشريط النسخة المعروضة فوق السبورة */
-.bd-remote { position: absolute; z-index: 3; top: 10px; left: 50%; transform: translateX(-50%); }
+.bd-remote { position: absolute; z-index: 3; top: 62px; left: 50%; transform: translateX(-50%); }
 .bd-viewbar { position: absolute; z-index: 3; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); background: #1e3a8a; color: #fff; padding: 6px 8px 6px 14px; border-radius: 999px; box-shadow: var(--shadow); font-size: 14px; }
 .bd-viewbar .btn { background: rgba(255,255,255,.15); color: #fff; border-color: transparent; }
 .bd-viewbar .btn.primary { background: #fff; color: #1e3a8a; }
-.bd-page.viewing .bd-tools > :not([data-pick=zoom]):not(.bd-end), .bd-page.viewing .bd-side { opacity: .35; pointer-events: none; }
+.bd-page.viewing .bd-tools { display: none; }
+.bd-page.viewing .bd-side { opacity: .35; pointer-events: none; }
 .bd-page.viewing .bd-board { outline: 3px solid #1e3a8a; }
 
 /* قائمة النسخ */
@@ -986,3 +1001,4 @@ a.acct-item:hover { border-color: var(--gold); }
 .bd-net.peer i { background: #059669; }
 .inv-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 @media (max-width: 700px) { .inv-name { max-width: 60px; } .live-banner { top: 64px; } }
+.top-slot .bd-net { flex: none; }

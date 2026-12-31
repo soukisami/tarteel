@@ -595,6 +595,12 @@
   const SHAPES = ['arrow', 'rect', 'ellipse'];
   const toolBtn = ([id, l, k, p]) => `<button data-tool="${id}" title="${l} (${k})" class="${B.tool === id ? 'on' : ''}">${ico(p)}</button>`;
   // مجموعة «منتقاة»: في الشاشات الضيقة تُطوى إلى زر واحد يعرض الاختيار الحالي وتفتح عند المرور أو النقر
+  // نقطة «النمط»: باللون الحالي، وحجمها يدلّ على السُّمك
+  const dotStyle = () => `--c:${B.color};width:${12 + B.width}px;height:${12 + B.width}px`;
+  async function clearBoard() {
+    if (viewOnly() || !live().length) { if (!live().length) toast('السبورة فارغة'); return; }
+    if (await T.dialogBox({ title: 'مسح السبورة؟', body: '<p>سيُمسح كل ما على سبورة هذه السورة عندك وعند الطرف الآخر. يمكنك التراجع بـ Ctrl+Z.</p>', ok: 'امسح الكل', danger: true })) live().forEach(it => apply(del(it)));
+  }
   const pick = (name, title, cur, opts) => `<div class="bd-group bd-pick" data-pick="${name}"><button class="bd-cur" title="${title}" aria-haspopup="true">${cur}</button><div class="bd-opts">${opts}</div></div>`;
   const shapeTool = () => TOOLS.find(t => t[0] === (SHAPES.includes(B.tool) ? B.tool : B.lastShape || 'arrow'));
   // على الهاتف تُطوى قائمة الآيات افتراضيًا (إعداد مستقل عن الحاسوب)
@@ -625,25 +631,25 @@
             <button class="btn bd-rec" id="bdRec" title="سجّل شرحًا يظهر على السبورة ويسمعه الطرف الآخر">${ico(I.mic)}<span>سجّل شرحًا</span></button>
           </aside>
           <section class="bd-board">
-            <div class="bd-tools">
-              <div class="bd-group"><button id="bdSide" title="إظهار/إخفاء قائمة الآيات">${ico(I.side)}</button></div>
-              <div class="bd-group bd-toolset">
-                ${TOOLS.filter(t => !SHAPES.includes(t[0])).slice(0, 4).map(toolBtn).join('')}
-                <div class="bd-pick bd-inpick" data-pick="shape"><button class="bd-cur ${SHAPES.includes(B.tool) ? 'on' : ''}" title="الأشكال">${ico(shapeTool()[3])}</button><div class="bd-opts">${TOOLS.filter(t => SHAPES.includes(t[0])).map(toolBtn).join('')}</div></div>
-                ${TOOLS.filter(t => !SHAPES.includes(t[0])).slice(4).map(toolBtn).join('')}
-              </div>
-              ${pick('color', 'اللون', `<i class="sw-dot" style="--c:${B.color}"></i>`, COLORS.map(c => `<button data-color="${c}" class="sw ${B.color === c ? 'on' : ''}" style="--c:${c}" title="لون"></button>`).join(''))}
-              ${pick('width', 'السُّمك', `<i class="w-dot" style="width:${B.width + 3}px;height:${B.width + 3}px"></i>`, WIDTHS.map(w => `<button data-width="${w}" class="${B.width === w ? 'on' : ''}" title="سُمك"><i style="width:${w + 3}px;height:${w + 3}px"></i></button>`).join(''))}
-              <div class="bd-group bd-edit">
-                <button id="bdUndo" title="تراجع (Ctrl+Z)">${ico(I.undo)}</button>
-                <button id="bdRedo" title="إعادة (Ctrl+Y)">${ico(I.redo)}</button>
-                <button id="bdDel" title="حذف المحدَّد (Delete)" disabled>${ico(I.del)}</button>
-                <button id="bdClear" title="مسح السبورة كلها">${ico(I.clear)}</button>
-              </div>
-              ${pick('zoom', 'التكبير', '<span class="bd-zoom" data-zoomlabel></span>', `<button data-zoom="-1" title="تصغير">−</button><span class="bd-zoom" data-zoomlabel></span><button data-zoom="1" title="تكبير">+</button><button id="bdFit" title="إظهار كل ما على السبورة">${ico(I.fit)}</button>`)}
-              <div class="bd-group bd-end"><button id="bdFull" title="ملء الشاشة">${ico(I.full)}</button></div>
-            </div>
             <div class="bd-wrap" id="bdWrap">
+              <div class="bd-tools" role="toolbar" aria-label="أدوات السبورة">
+                <div class="bd-group bd-toolset">
+                  ${TOOLS.filter(t => !SHAPES.includes(t[0])).slice(0, 4).map(toolBtn).join('')}
+                  <div class="bd-pick bd-inpick" data-pick="shape"><button class="bd-cur ${SHAPES.includes(B.tool) ? 'on' : ''}" title="الأشكال">${ico(shapeTool()[3])}</button><div class="bd-opts">${TOOLS.filter(t => SHAPES.includes(t[0])).map(toolBtn).join('')}</div></div>
+                  ${TOOLS.filter(t => !SHAPES.includes(t[0])).slice(4).map(toolBtn).join('')}
+                </div>
+                ${pick('style', 'اللون والسُّمك', `<i class="sw-dot" style="${dotStyle()}"></i>`,
+                  `<div class="bd-row">${COLORS.map(c => `<button data-color="${c}" class="sw ${B.color === c ? 'on' : ''}" style="--c:${c}" title="لون"></button>`).join('')}</div>
+                   <div class="bd-row">${WIDTHS.map(w => `<button data-width="${w}" class="${B.width === w ? 'on' : ''}" title="${['رفيع', 'متوسط', 'عريض'][WIDTHS.indexOf(w)]}"><i style="width:${w + 3}px;height:${w + 3}px"></i></button>`).join('')}</div>`)}
+                <div class="bd-group bd-edit">
+                  <button id="bdUndo" title="تراجع (Ctrl+Z)">${ico(I.undo)}</button>
+                  <button id="bdRedo" title="إعادة (Ctrl+Y)">${ico(I.redo)}</button>
+                  <button id="bdDel" title="حذف المحدَّد (Delete)" disabled>${ico(I.del)}</button>
+                </div>
+              </div>
+              <div class="bd-group bd-corner bd-c-side"><button id="bdSide" title="إظهار/إخفاء قائمة الآيات">${ico(I.side)}</button></div>
+              <div class="bd-group bd-corner bd-c-end"><button id="bdFull" title="ملء الشاشة">${ico(I.full)}</button></div>
+              <div class="bd-group bd-zoombar"><button data-zoom="-1" title="تصغير">−</button><button class="bd-zoom" id="bdFit" title="إظهار كل ما على السبورة"><span data-zoomlabel></span></button><button data-zoom="1" title="تكبير">+</button></div>
               <div class="bd-remote" id="bdRemote" hidden></div>
               <div class="bd-viewbar" id="bdViewbar" hidden></div>
               <div class="bd-tips" id="bdTips" ${st.bdTipsSeen ? 'hidden' : ''}>
@@ -705,20 +711,16 @@
     document.addEventListener('pointerdown', B.closePicks = e => { if (!e.target.closest('.bd-pick')) $$('.bd-pick.open').forEach(x => x.classList.remove('open')); });
     $$('[data-color]').forEach(b => b.onclick = () => {
       B.color = b.dataset.color; $$('[data-color]').forEach(x => x.classList.toggle('on', x === b));
-      $('[data-pick=color] .sw-dot').style.setProperty('--c', B.color);
+      $('[data-pick=style] .sw-dot').setAttribute('style', dotStyle());
       const it = B.sel && B.items.get(B.sel); if (it && 'c' in it) apply({ ...clone(it), c: B.color });
       if (['select', 'hand', 'eraser'].includes(B.tool)) { if (!it) setTool('pen'); }
     });
-    $$('[data-width]').forEach(b => b.onclick = () => { B.width = +b.dataset.width; $$('[data-width]').forEach(x => x.classList.toggle('on', x === b)); Object.assign($('[data-pick=width] .w-dot').style, { width: B.width + 3 + 'px', height: B.width + 3 + 'px' }); });
+    $$('[data-width]').forEach(b => b.onclick = () => { B.width = +b.dataset.width; $$('[data-width]').forEach(x => x.classList.toggle('on', x === b)); $('[data-pick=style] .sw-dot').setAttribute('style', dotStyle()); });
     $('#bdUndo').onclick = () => undoRedo(B.undo, B.redo);
     $('#bdRedo').onclick = () => undoRedo(B.redo, B.undo);
     $('#bdDel').onclick = () => { const it = B.sel && B.items.get(B.sel); if (it) apply(del(it)); };
     $$('[data-zoom]').forEach(b => b.onclick = () => zoomAt(+b.dataset.zoom > 0 ? 1.25 : .8));
     $('#bdFit').onclick = fitAll;
-    $('#bdClear').onclick = async () => {
-      if (viewOnly() || !live().length) return;
-      if (await T.dialogBox({ title: 'مسح السبورة؟', body: '<p>سيُمسح كل ما على سبورة هذه السورة عندك وعند الطرف الآخر. يمكنك التراجع بـ Ctrl+Z.</p>', ok: 'امسح الكل', danger: true })) live().forEach(it => apply(del(it)));
-    };
     $('#bdSide').onclick = () => { const m = $('#bdMain'); m.classList.toggle('noside'); T.state.settings[isPhone() ? 'bdSideM' : 'bdSide'] = !m.classList.contains('noside'); T.save(); };
     $('#bdFull').onclick = () => { const pg = $('.bd-page'); document.fullscreenElement ? document.exitFullscreen() : pg.requestFullscreen && pg.requestFullscreen().catch(() => {}); };
     $('#bdTipsX').onclick = () => { $('#bdTips').hidden = true; T.state.settings.bdTipsSeen = true; T.save(); };
@@ -734,7 +736,7 @@
       if (f) setName((f.get('name') || '').trim().slice(0, 24));
     };
     $('#bdSnaps').onclick = () => snapsDialog(s);
-    $('#bdMore').onclick = e => moreMenu(s, e.currentTarget);
+    $('#bdMore').onclick = e => { e.stopPropagation(); const pop = $('#popover'); if (!pop.hidden && $('[data-m=exc]', pop)) pop.hidden = true; else moreMenu(s, e.currentTarget); };
   }
   function setName(name) {
     T.state.settings.name = name; T.save(); send({ type: 'name', name });
@@ -745,10 +747,12 @@
     pop.innerHTML = `<div class="menu" role="menu">
       <button role="menuitem" data-m="me" class="m-only"><span>اسمك: ${esc(T.state.settings.name || 'لم تحدّده')}<small>كما يظهر للطرف الآخر</small></span></button>
       <button role="menuitem" data-m="tips"><span>نصائح سريعة</span></button>
+      <button role="menuitem" data-m="clear" class="danger-item"><span>امسح السبورة<small>كل ما عليها، عندك وعند الطرف الآخر</small></span></button>
       <button role="menuitem" data-m="exc"><span>افتح في Excalidraw ↗<small>سبورة خارجية في تبويب جديد</small></span></button></div>`;
     pop.hidden = false; pop.style.width = '230px';
     pop.style.left = Math.max(8, Math.min(innerWidth - 238, r.left)) + 'px'; pop.style.top = r.bottom + 6 + 'px';
     $('[data-m=tips]', pop).onclick = () => { pop.hidden = true; $('#bdTips').hidden = false; };
+    $('[data-m=clear]', pop).onclick = () => { pop.hidden = true; clearBoard(); };
     $('[data-m=me]', pop).onclick = () => { pop.hidden = true; $('#bdMe').click(); };
     $('[data-m=exc]', pop).onclick = () => { pop.hidden = true; T.openBoard(s.n); };
     setTimeout(() => { const off = e => { if (!pop.contains(e.target)) { pop.hidden = true; document.removeEventListener('pointerdown', off); } }; document.addEventListener('pointerdown', off); });
