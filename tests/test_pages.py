@@ -44,7 +44,21 @@ try:
     # صفحة السورة
     go('#/surah/113', 1.2)
     check('board and invite moved to the page header', ev("!!document.querySelector('.crumbs a[href=\"#/board/113\"]') && !!document.querySelector('.crumbs [data-invite]')"))
-    check('first row keeps the 4 colour modes', ev("document.querySelectorAll('.toolbar [data-mode]').length") == 4)
+    check('first row has the 5 colour modes (with «مخصّص»)', ev("document.querySelectorAll('.toolbar [data-mode]').length") == 5)
+    # التلوين المخصّص
+    COLOURS = "[...new Set([...document.querySelectorAll('#quran .t:not(.plain)')].map(t=>getComputedStyle(t).getPropertyValue('--c').trim()))]"
+    ev("document.querySelector('[data-mode=custom]').click()"); time.sleep(.6)
+    check('«مخصّص» opens the rule chooser with this surah\'s rules', ev("!document.querySelector('#popover').hidden && document.querySelectorAll('#popover .cm-item').length == Object.keys(RULES).filter(r => document.querySelector('#quran .t[data-r~=' + r + ']')).length"), ev("document.querySelectorAll('#popover .cm-item').length"))
+    ev("document.querySelector('#popover [data-cm=none]').click()"); time.sleep(.3)
+    check('«لا شيء» clears all colours, menu stays open', ev(COLOURS) == [] and ev("!document.querySelector('#popover').hidden"), ev(COLOURS))
+    ev("document.querySelector('#popover input[value=ik]').click()"); time.sleep(.3)
+    check('picking one rule colours only it', ev(COLOURS) == [ev("RULES.ik.color")] and 'الإخفاء' in txt('.legend'), ev(COLOURS))
+    ev("document.body.click()"); time.sleep(.2)
+    check('clicking outside closes the chooser', ev("document.querySelector('#popover').hidden"))
+    go('#/surah/114', 1)
+    check('custom choice carries to other surahs', ev("document.querySelector('[data-mode=custom]').classList.contains('on')") and ev(COLOURS) == [ev("RULES.ik.color")], ev(COLOURS))
+    ev("document.querySelector('[data-mode=lesson]').click()"); time.sleep(.4)
+    go('#/surah/113', 1)
     ev("document.querySelector('[data-view]').click()"); time.sleep(.2)
     check('«العرض» opens wajh and font size', ev("!document.querySelector('#popover').hidden && document.querySelectorAll('#popover [data-wajh]').length==2 && document.querySelectorAll('#popover [data-size]').length==2"))
     before = ev("getComputedStyle(document.documentElement).getPropertyValue('--quran-size')")

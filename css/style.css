@@ -1022,3 +1022,20 @@ a.acct-item:hover { border-color: var(--gold); }
 .site-foot a:hover { color: var(--primary); text-decoration: underline; }
 body.wide .site-foot { display: none; }
 @media (max-width: 700px) { .site-foot { padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* ── التلوين المخصّص ── */
+.custom-menu { display: grid; gap: 10px; }
+.cm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.cm-head span { display: flex; gap: 4px; }
+.cm-group > span { display: block; font-size: 12px; color: var(--ink3); margin-bottom: 4px; font-weight: 700; }
+.cm-group > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.cm-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; font-size: 13px; user-select: none; }
+.cm-item input { position: absolute; opacity: 0; pointer-events: none; }
+.cm-item i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); }
+.cm-item.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); font-weight: 700; }
+.cm-item.on i { background: var(--c); }
+.cm-item small { color: var(--ink3); font-weight: 400; }
+.cm-item:has(input:focus-visible) { outline: 2px solid var(--c); outline-offset: 2px; }
+.cm-note { font-size: 12px; margin: 0; }
+.seg .m-short { display: none; }
+@media (max-width: 600px) { .toolbar .seg .m-long { display: none; } .toolbar .seg .m-short { display: inline; } .toolbar .seg button { white-space: nowrap; padding: 4px 10px; } }

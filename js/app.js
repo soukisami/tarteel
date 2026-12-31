@@ -10,7 +10,7 @@
 
   /* ───────────── الحفظ المحلي ───────────── */
   const KEY = 'tarteel.v1';
-  const defaults = () => ({ surahs: {}, words: {}, settings: { mode: 'lesson', wajh: 'iskan', size: null, theme: null, reciter: null, speed: 1, repeat: 1, echo: false } });
+  const defaults = () => ({ surahs: {}, words: {}, settings: { mode: 'lesson', custom: null, wajh: 'iskan', size: null, theme: null, reciter: null, speed: 1, repeat: 1, echo: false } });
   let state = defaults();
   try {
     const raw = localStorage.getItem(KEY);
@@ -75,7 +75,52 @@
     if (mode === 'lesson') return focus.length ? focus : learnedBefore(s);   // لقاء المراجعة: ما سبق تعلّمه
     if (mode === 'review') return [...focus, ...learnedBefore(s)];
     if (mode === 'all') return [...focus, ...RULE_IDS.filter(r => !focus.includes(r))];
+    if (mode === 'custom') return customRules(s);   // ما اختاره القارئ بنفسه للقراءة أو التدريب
     return [];
+  }
+  // الاختيار المخصّص واحد لكل السور (ليتدرّب القارئ على أحكام بعينها أينما قرأ)؛ أول مرة يبدأ بأحكام الدرس وما سبقه
+  function customRules(s) {
+    const c = state.settings.custom;
+    return Array.isArray(c) ? RULE_IDS.filter(r => c.includes(r)) : [...new Set([...focusOf(s), ...learnedBefore(s)])];
+  }
+  function customMenu(btn, s) {
+    const pop = $('#popover'), counts = rulesInSurah(s);
+    if (!Array.isArray(state.settings.custom)) { state.settings.custom = customRules(s); save(); }
+    const draw = () => {
+      const cur = state.settings.custom, here = RULE_IDS.filter(id => counts[id]);
+      pop.innerHTML = `<div class="custom-menu" role="group" aria-label="اختر الأحكام">
+        <div class="cm-head"><b>لوّن هذه الأحكام فقط</b><span><button class="btn small" data-cm="all">الكل</button><button class="btn small" data-cm="none">لا شيء</button></span></div>
+        ${GROUPS.map(g => { const ids = here.filter(id => RULES[id].group === g.id); return ids.length ? `<div class="cm-group"><span>${g.name}</span><div>${ids.map(id => `<label class="cm-item ${cur.includes(id) ? 'on' : ''}" style="--c:${RULES[id].color}"><input type="checkbox" value="${id}" ${cur.includes(id) ? 'checked' : ''}><i></i>${RULES[id].name} <small>${AR(counts[id])}</small></label>`).join('')}</div></div>` : ''; }).join('')}
+        <p class="muted cm-note">يبقى اختيارك في كل السور، فتتدرّب على هذه الأحكام أينما قرأت. ولا تظهر هنا إلا أحكام هذه السورة.</p></div>`;
+      $$('input', pop).forEach(i => i.onchange = () => {
+        const set = new Set(state.settings.custom); i.checked ? set.add(i.value) : set.delete(i.value);
+        state.settings.custom = RULE_IDS.filter(r => set.has(r)); save(); paintColours(s); draw();
+      });
+      $$('[data-cm]', pop).forEach(b => b.onclick = e => {
+        e.stopPropagation(); const set = new Set(state.settings.custom);
+        here.forEach(id => b.dataset.cm === 'all' ? set.add(id) : set.delete(id));
+        state.settings.custom = RULE_IDS.filter(r => set.has(r)); save(); paintColours(s); draw();
+      });
+    };
+    draw();
+    const r = btn.getBoundingClientRect(), w = Math.min(340, innerWidth - 16);
+    pop.hidden = false; pop.style.width = w + 'px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; pop.style.top = r.bottom + 6 + 'px';
+  }
+  // يعيد تلوين المصحف ومفتاح الأحكام فقط، دون إعادة بناء الصفحة (لتبقى قائمة الاختيار مفتوحة)
+  function paintColours(s) {
+    spot = null; spotIdx = -1; const st = $('#stepper'); if (st) st.hidden = true;
+    $('#quran').innerHTML = quranHTML(s);
+    const lg = $('.legend'); if (lg) { lg.innerHTML = legendHTML(s); bindSpots(s, lg); }
+  }
+  function legendHTML(s) {
+    const { mode } = state.settings, counts = rulesInSurah(s);
+    const ids = visibleRules(s, mode === 'none' ? 'lesson' : mode).filter(r => counts[r]);
+    return `<span class="lbl">${ids.length ? 'اضغط على حكم لإظهار مواضعه:' : 'لم تختر حكمًا موجودًا في هذه السورة.'}</span>` +
+      ids.map(r => `<button class="chip" data-spot="${r}" style="--c:${RULES[r].color}">${RULES[r].name} (${AR(counts[r])})</button>`).join('');
+  }
+  function bindSpots(s, root = document) {
+    $$('[data-spot]', root).forEach(b => b.onclick = () => { if (narrow() && surahTab !== 'mushaf') setSurahTab('mushaf'); setSpot(s, spot === b.dataset.spot ? null : b.dataset.spot); });
   }
   function rulesInSurah(s) {
     const count = {};
@@ -698,7 +743,7 @@
           <div class="card mushaf">
             <div class="toolbar">
               <div class="seg" role="group" aria-label="التلوين">
-                ${[['lesson', 'أحكام الدرس'], ['review', 'مع المراجعة'], ['all', 'كل الأحكام'], ['none', 'بلا ألوان']].map(([k, l]) => `<button data-mode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}
+                ${[['lesson', 'أحكام الدرس', 'الدرس'], ['review', 'مع المراجعة', 'المراجعة'], ['all', 'كل الأحكام', 'الكل'], ['custom', 'مخصّص', 'مخصّص'], ['none', 'بلا ألوان', 'بلا']].map(([k, l, sh]) => `<button data-mode="${k}" class="${mode === k ? 'on' : ''}" aria-label="${l}"${k === 'custom' ? ' aria-haspopup="true" title="اختر الأحكام التي تريد تلوينها"' : ''}><span class="m-long">${l}</span><span class="m-short" aria-hidden="true">${sh}</span></button>`).join('')}
               </div>
               <button class="btn small" data-view title="ميم الجمع وحجم الخط" aria-haspopup="true">${gearIco}العرض</button>
             </div>
@@ -712,8 +757,7 @@
             <div class="quran q" id="quran">${quranHTML(s)}</div>
             <div class="stepper" id="stepper" hidden></div>
             <div class="legend">
-              <span class="lbl">اضغط على حكم لإظهار مواضعه:</span>
-              ${visibleRules(s, mode === 'none' ? 'lesson' : mode).filter(r => counts[r]).map(r => `<button class="chip" data-spot="${r}" style="--c:${RULES[r].color}">${RULES[r].name} (${AR(counts[r])})</button>`).join('')}
+              ${legendHTML(s)}
             </div>
           </div>
         </section>
@@ -746,11 +790,19 @@
   }
 
   function bindSurah(s) {
-    $$('[data-mode]').forEach(b => b.onclick = () => { state.settings.mode = b.dataset.mode; save(); rerender(); });
+    $$('[data-mode]').forEach(b => b.onclick = e => {
+      const k = b.dataset.mode;
+      if (k === 'custom') {
+        e.stopPropagation(); const pop = $('#popover');
+        if (state.settings.mode === 'custom') { if (!pop.hidden && $('.custom-menu', pop)) pop.hidden = true; else customMenu(b, s); return; }
+        state.settings.mode = 'custom'; save(); rerender(); setTimeout(() => { const nb = $('[data-mode=custom]'); if (nb) customMenu(nb, s); }, 60); return;
+      }
+      state.settings.mode = k; save(); rerender();
+    });
     $('[data-view]').onclick = e => { e.stopPropagation(); const pop = $('#popover'); if (!pop.hidden && $('.view-menu', pop)) pop.hidden = true; else viewMenu(e.currentTarget); };
     $$('.stabs [data-stab]').forEach(b => b.onclick = () => { setSurahTab(b.dataset.stab); window.scrollTo({ top: 0 }); });
     $$('[data-status]').forEach(b => b.onclick = () => { sState(s.n).status = b.dataset.status; save(); rerender(); toast('تم حفظ الحالة'); });
-    $$('[data-spot]').forEach(b => b.onclick = () => { if (narrow() && surahTab !== 'mushaf') setSurahTab('mushaf'); setSpot(s, spot === b.dataset.spot ? null : b.dataset.spot); });
+    bindSpots(s);
     $$('[data-jump]').forEach(b => b.onclick = () => { const el = $('#rule-' + b.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $$('[data-goto]').forEach(b => b.onclick = () => setSpot(s, b.dataset.rule, b.dataset.goto));
     $('[data-edit]').onclick = () => toggleEditor(s);
