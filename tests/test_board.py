@@ -74,6 +74,8 @@ try:
     check('another surah gets another room', ev("__open.at(-1)[0]") not in ('', url))
 
     # رابط الدعوة ثم الانضمام بالرمز
+    ev("document.querySelector('[data-add=\"0\"]').click()"); time.sleep(.5)
+    check('item added before switching circles', ev("document.querySelectorAll('#bdLayer [data-id]').length") == 1)
     ev("document.querySelector('#bdInvite').click()"); time.sleep(.3)
     inv = ev("navigator.clipboard.readText()")
     code = ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode")
@@ -86,6 +88,8 @@ try:
     ev("location.hash='#/board/112'"); time.sleep(1)
     ev("document.querySelector('#bdMore').click(); document.querySelector('#popover [data-m=exc]').click()"); time.sleep(.3)
     check('after joining, surah room changes', ev("__open.at(-1)[0]") != url)
+    ev("location.hash='#/board/113'"); time.sleep(1)
+    check('boards of the old circle do not move to the new one', ev("document.querySelectorAll('#bdLayer [data-id]').length") == 0)
     ev("location.hash='#/join/bad'"); time.sleep(.4)
     check('bad invite is rejected', ev("JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode") == other)
 
@@ -133,7 +137,8 @@ try:
     ev("document.querySelector('[data-nav=boards]').click()"); time.sleep(1)
     check('nav link opens the boards page', ev("location.hash") == '#/boards' and ev("document.querySelector('[data-nav=boards]').classList.contains('active')"))
     heads = ev("[...document.querySelectorAll('.boards-card h2')].map(h=>h.textContent)")
-    check('boards page lists the surah with its copies', 'سورة الإخلاص' in heads and ev("document.querySelectorAll('.boards-card .snaps li').length") == len([x for x in snaps() if '-112' in x[0] or True and x]), heads)
+    check('boards page lists the surah with its copies', 'سورة الإخلاص' in heads and ev("document.querySelectorAll('.boards-card .snaps li').length") == ev("new Promise(r=>{const c=JSON.parse(localStorage.getItem('tarteel.v1')).settings.boardCode;const q=indexedDB.open('tarteel-board');q.onsuccess=()=>{const g=q.result.transaction('snaps').objectStore('snaps').getAll();g.onsuccess=()=>r(g.result.filter(x=>!x.code||x.code===c).length)}})"), heads)
+    check('copies of the old circle stay out of the new one', ev("document.querySelectorAll('.boards-card .snaps li').length") < len(snaps()))
     ev("[...document.querySelectorAll('.boards-card .snaps li')].find(li=>li.textContent.includes('درس الإخلاص')).querySelector('a.btn').click()"); time.sleep(1.8)
     check('review link opens the copy on the board', ev("location.hash").startswith('#/board/112?snap=') and ev("document.querySelector('.bd-page').classList.contains('viewing')"))
     ev("document.querySelector('#bdViewbar [data-v=back]').click()"); time.sleep(.3)

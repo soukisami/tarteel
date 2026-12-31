@@ -1,6 +1,6 @@
 /* ───────────── السبورة المدمجة ─────────────
  * سبورة لكل سورة داخل المنصة (#/board/N): رسم، أشكال، نص، بطاقات آيات حيّة، وشروح صوتية.
- * - الحفظ: IndexedDB على كل جهاز (العناصر + التسجيلات الصوتية).
+ * - الحفظ: IndexedDB على كل جهاز (العناصر + التسجيلات الصوتية)، وفي الحساب أيضًا لمن سجّل الدخول (Supabase).
  * - المشاركة: اتصال مباشر بين المتصفحين (WebRTC عبر PeerJS)، بلا خادم خاص بنا.
  *   الغرفة مشتقّة من «رمز الحلقة» + رقم السورة؛ أول من يفتح يصبح المضيف ويتصل به الآخر.
  * - الدمج: كل عنصر له نسخة (v)؛ الأحدث يغلب، والحذف علامة {del:true} تُزامَن أيضًا.
@@ -129,13 +129,120 @@
     if (!B.view) draw(it);
     if (!quiet || (remote && !it.del)) B.dirty = true;
     if (!remote && undoable) { B.undo.push({ before: prev ? clone(prev) : null, after: clone(it) }); B.redo = []; }
-    if (!quiet) { if (!remote) send({ type: 'op', it }); persist(); }
+    if (!quiet) { if (!remote) send({ type: 'op', it }); persist(); cloudMark(it.id); }
     if (it.del && B.sel === it.id) select(null);
     return true;
   }
   const clone = o => JSON.parse(JSON.stringify(o));
   const del = it => ({ id: it.id, z: it.z, del: true });
-  function persist() { clearTimeout(B.saveT); const n = B.n; const snap = [...B.items.values()]; B.saveT = setTimeout(() => dbPut('boards', n, snap).catch(() => {}), 300); }
+  // السبورة على الجهاز لكل حلقة على حدة (رمز السبورات + السورة)، فلا تنتقل محتويات حلقة إلى أخرى
+  const kb = (n, code = B.code || T.boardCode()) => code + ':' + n;
+  function persist() { clearTimeout(B.saveT); const k = kb(B.n); const snap = [...B.items.values()]; B.saveT = setTimeout(() => dbPut('boards', k, snap).catch(() => {}), 300); }
+
+  /* ── الحفظ في الحساب (Supabase) ──
+   * لمن سجّل الدخول: عناصر السبورة ونسخها وتسجيلاتها تُحفظ أيضًا في الحساب، فتظهر على أي جهاز
+   * وعند الطرف الآخر ولو لم يكونا متصلين معًا. الدمج في الخادم لكل عنصر: الأحدث يغلب. */
+  const CL = { ctx: null, n: null, dirty: new Set(), t: 0, ch: null };
+  const cloud = () => { const A = window.ACCOUNT; return A && A.cloud ? A.cloud().catch(() => null) : Promise.resolve(null); };
+  const baseMime = m => String(m || 'audio/webm').split(';')[0];
+  async function pageAll(q) {         // PostgREST يعيد ١٠٠٠ صف في كل طلب
+    const out = [];
+    for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; }
+  }
+  function cloudMark(id) { if (!CL.ctx || CL.n !== B.n) return; CL.dirty.add(id); clearTimeout(CL.t); CL.t = setTimeout(cloudFlush, 1500); }
+  async function cloudFlush() {
+    clearTimeout(CL.t);
+    const c = CL.ctx, n = CL.n; if (!c || !CL.dirty.size || n !== B.n) return;
+    const ids = [...CL.dirty]; CL.dirty.clear();
+    const items = ids.map(id => B.items.get(id)).filter(Boolean).map(clone);
+    for (let i = 0; i < items.length; i += 200) {
+      const part = items.slice(i, i + 200);
+      const { error } = await c.sb.rpc('board_push', { owner: c.owner, n, items: part });
+      if (error) { if (CL.n === n) { part.forEach(it => CL.dirty.add(it.id)); CL.t = setTimeout(cloudFlush, 15000); } return; }
+    }
+  }
+  async function cloudOpen(n) {
+    const c = await cloud(); if (!c || B.n !== n || !B.active) return;
+    CL.ctx = c; CL.n = n; CL.dirty.clear();
+    let rows;
+    try { rows = await pageAll(() => c.sb.from('board_items').select('data').eq('owner_id', c.owner).eq('surah', n).order('id')); }
+    catch (e) { return; }
+    if (B.n !== n || !B.active) return;
+    const remote = new Map(rows.map(r => [r.data.id, r.data]));
+    let changed = false;
+    remote.forEach(it => { if (newer(it, B.items.get(it.id))) { B.items.set(it.id, it); changed = true; } });
+    B.items.forEach((it, id) => { const r = remote.get(id); if (!r || newer(it, r)) CL.dirty.add(id); });
+    if (changed) { if (!B.view) drawAll(); persist(); }
+    cloudFlush(); uploadMissingAudio(n);
+    // احتياط إن تعذّر الاتصال المباشر: تغييرات الطرف الآخر تصل عبر الحساب أيضًا
+    CL.ch = c.sb.channel('board-' + c.owner + '-' + n + '-' + uid())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'board_items', filter: 'owner_id=eq.' + c.owner }, ({ new: r }) => {
+        if (!r || r.surah !== n || B.n !== n || !r.data) return;
+        if (apply(r.data, { remote: true, quiet: true })) { persist(); B.dirty = true; if (r.data.t === 'voice') fetchMissingAudio(); }
+      }).subscribe();
+  }
+  function cloudClose() {
+    cloudFlush();
+    if (CL.ch && CL.ctx) CL.ctx.sb.removeChannel(CL.ch);
+    CL.ch = null; CL.n = null; CL.ctx = null;
+  }
+  async function audioUp(aid) {
+    const c = await cloud(); if (!c) return;
+    const rec = await dbGet('audio', aid).catch(() => null); if (!rec || rec.up === c.owner) return;
+    const { error } = await c.sb.storage.from('board-audio').upload(`${c.owner}/${aid}`, new Blob([rec.buf], { type: baseMime(rec.mime) }), { contentType: baseMime(rec.mime), upsert: false });
+    if (!error || /exist|duplicate|409/i.test(error.message + (error.statusCode || ''))) dbPut('audio', aid, { ...rec, up: c.owner }).catch(() => {});
+  }
+  async function uploadMissingAudio(n) {
+    for (const it of live()) if (it.t === 'voice' && B.n === n) await audioUp(it.aid);
+  }
+  // التسجيل: من الجهاز، ثم من الحساب
+  async function audioGet(aid) {
+    const rec = await dbGet('audio', aid).catch(() => null); if (rec) return rec;
+    const c = await cloud(); if (!c) return null;
+    const { data, error } = await c.sb.storage.from('board-audio').download(`${c.owner}/${aid}`);
+    if (error || !data) return null;
+    const got = { mime: data.type || 'audio/webm', buf: await data.arrayBuffer(), up: c.owner };
+    dbPut('audio', aid, got).catch(() => {});
+    return got;
+  }
+  /* النسخ المحفوظة في الحساب */
+  const snapRow = (c, s) => ({ owner_id: c.owner, id: s.id, surah: s.n, name: (s.name || '').slice(0, 80), auto: !!s.auto, by_name: (s.by || '').slice(0, 40), count: s.items.length, items: s.items, at: new Date(s.at).toISOString() });
+  async function snapUp(s) {
+    const c = await cloud(); if (!c || !s || !s.items) return;
+    const { error } = await c.sb.from('board_snaps').upsert(snapRow(c, s));
+    if (!error) dbPut('snaps', s.id, { ...s, up: c.owner }).catch(() => {});
+  }
+  async function snapDel(id) {
+    await dbDel('snaps', id).catch(() => {});
+    const c = await cloud(); if (c) await c.sb.from('board_snaps').delete().eq('owner_id', c.owner).eq('id', id);
+  }
+  async function snapGet(id) {
+    const s = await dbGet('snaps', id).catch(() => null); if (s) return s;
+    const c = await cloud(); if (!c) return null;
+    const { data } = await c.sb.from('board_snaps').select('*').eq('owner_id', c.owner).eq('id', id).maybeSingle();
+    if (!data) return null;
+    const got = { id: data.id, n: data.surah, code: T.boardCode(), name: data.name, auto: data.auto, by: data.by_name, at: Date.parse(data.at), items: data.items, up: c.owner };
+    dbPut('snaps', got.id, got).catch(() => {});
+    return got;
+  }
+  // كل النسخ: ما على الجهاز + ما في الحساب. يُرفع ما لم يُرفع، ويُحذف من الجهاز ما حُذف من الحساب
+  async function allSnaps(n) {
+    const code = T.boardCode();   // نسخ الحلقة الحالية فقط (والقديمة بلا رمز)
+    const local = ((await dbAll('snaps').catch(() => [])) || []).filter(x => (n == null || x.n === n) && (!x.code || x.code === code));
+    const c = await cloud(); if (!c) return local;
+    const q = () => { const b = c.sb.from('board_snaps').select('id,surah,name,auto,by_name,count,at').eq('owner_id', c.owner); return (n != null ? b.eq('surah', n) : b).order('id'); };
+    let rows; try { rows = await pageAll(q); } catch (e) { return local; }
+    const ids = new Set(rows.map(r => r.id)), out = new Map();
+    for (const x of local) {
+      if (x.up === c.owner && !ids.has(x.id)) { dbDel('snaps', x.id).catch(() => {}); continue; }
+      if (x.up !== c.owner) snapUp(x);
+      out.set(x.id, x);
+    }
+    rows.forEach(r => { if (!out.has(r.id)) out.set(r.id, { id: r.id, n: r.surah, name: r.name, auto: r.auto, by: r.by_name, at: Date.parse(r.at), count: r.count, cloud: true }); });
+    return [...out.values()];
+  }
+  const where = () => CL.ctx ? 'في حسابك' : 'على جهازك';
+  const cnt = x => x.items ? x.items.length : x.count || 0;
   function undoRedo(from, to) {
     const op = from.pop(); if (!op) return;
     const target = from === B.undo ? op.before : op.after;
@@ -306,7 +413,7 @@
     if (it.t === 'ayah') { T.playRange(it.n, it.ai, it.ai); return; }
     if (playingId === it.id) { AUD.pause(); return; }
     AUD.pause();
-    const rec = await dbGet('audio', it.aid).catch(() => null);
+    const rec = await audioGet(it.aid);
     if (!rec) { send({ type: 'getAudio', aid: it.aid }); toast('التسجيل لم يصل بعد — نطلبه من الطرف الآخر…'); return; }
     T.stopAudio();
     if (AUD.src) URL.revokeObjectURL(AUD.src);
@@ -336,7 +443,7 @@
       const k = live().filter(it => it.t === 'voice').length + 1, name = (T.state.settings.name || '').trim();
       const [x, y] = freeSpot(230, 56, REC.at);
       apply({ id: uid(), z: Date.now(), t: 'voice', aid, dur, label: 'شرح صوتي ' + AR(k), who: name, w: 230, h: 56, x, y });
-      sendAudio(aid);
+      sendAudio(aid); audioUp(aid);
     };
     mr.start(); btn.classList.add('rec'); send({ type: 'rec', on: true });
     REC.timer = setInterval(() => { btn.querySelector('span').textContent = 'إيقاف ' + fmtDur(Date.now() - REC.t0); }, 250);
@@ -370,7 +477,7 @@
   document.addEventListener('tarteel:presence', peerUI);
   function send(msg, except) { NET.conns.forEach(c => { if (c !== except && c.open) try { c.send(msg); } catch (e) { /* يتجاهل */ } }); }
   async function connect(n) {
-    if (!window.Peer) { status('off', 'المشاركة غير متاحة — السبورة محفوظة على جهازك'); return; }
+    if (!window.Peer) { status('off', 'المشاركة غير متاحة — السبورة محفوظة ' + where()); return; }
     if (!crypto.subtle) { status('off', 'المشاركة تحتاج https'); return; }
     NET.alive = true;
     NET.room = 'tarteel-' + [...(await T.sha(`tarteel-board|${T.boardCode()}|${n}`)).slice(0, 12)].map(hex).join('');
@@ -387,7 +494,7 @@
     p.on('error', err => {
       if (NET.peer !== p) return;
       if (err.type === 'unavailable-id') { p.destroy(); join(n); }
-      else if (['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(err.type)) { status('off', 'لا اتصال بالإنترنت — السبورة محفوظة على جهازك'); later(n); }
+      else if (['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(err.type)) { status('off', 'لا اتصال بالإنترنت — السبورة محفوظة ' + where()); later(n); }
     });
     p.on('disconnected', () => { if (NET.peer === p && NET.alive) try { p.reconnect(); } catch (e) { later(n); } });
   }
@@ -424,7 +531,7 @@
       status('on', 'متصل مع ' + c.peerName);
       if (first) toast(`${c.peerName} معك على السبورة الآن`, 3000);
       let changed = false;
-      (m.items || []).forEach(it => { if (it && it.id && newer(it, B.items.get(it.id))) { B.items.set(it.id, it); changed = true; } });
+      (m.items || []).forEach(it => { if (it && it.id && newer(it, B.items.get(it.id))) { B.items.set(it.id, it); cloudMark(it.id); changed = true; } });
       if (changed) { if (!B.view) drawAll(); persist(); B.dirty = true; }
       fetchMissingAudio();
     } else if (m.type === 'op' && m.it && m.it.id) {
@@ -433,7 +540,7 @@
     else if (m.type === 'getAudio') sendAudio(m.aid, c);
     else if (m.type === 'audio' && m.aid && m.buf) dbPut('audio', m.aid, { mime: m.mime, buf: m.buf }).catch(() => {});
     else if (m.type === 'rec') remoteRec(c, !!m.on);
-    else if (m.type === 'snap' && m.snap && m.snap.id) { dbPut('snaps', m.snap.id, m.snap).catch(() => {}); toast(`حفظ ${c.peerName || 'الطرف الآخر'} نسخة: ${m.snap.name}`, 3500); }
+    else if (m.type === 'snap' && m.snap && m.snap.id) { dbPut('snaps', m.snap.id, { ...m.snap, code: B.code, up: undefined }).catch(() => {}); toast(`حفظ ${c.peerName || 'الطرف الآخر'} نسخة: ${m.snap.name}`, 3500); }
     else if (m.type === 'name') { c.peerName = m.name || 'الطرف الآخر'; status('on', 'متصل مع ' + c.peerName); }
   }
   // «فلان يسجّل شرحًا…» عند الطرف الآخر
@@ -444,12 +551,12 @@
     e.hidden = !who.length; e.textContent = who.length ? `🎙 ${who.join('، ')} يسجّل شرحًا صوتيًا…` : '';
   }
   async function sendAudio(aid, to) {
-    const rec = await dbGet('audio', aid).catch(() => null); if (!rec) return;
+    const rec = await audioGet(aid); if (!rec) return;
     const msg = { type: 'audio', aid, mime: rec.mime, buf: rec.buf };
     to ? to.send(msg) : send(msg);
   }
   async function fetchMissingAudio() {
-    for (const it of live()) if (it.t === 'voice' && !(await dbGet('audio', it.aid).catch(() => null))) send({ type: 'getAudio', aid: it.aid });
+    for (const it of live()) if (it.t === 'voice' && !(await audioGet(it.aid))) send({ type: 'getAudio', aid: it.aid });
   }
   let curT = 0;
   function sendCursor(x, y) { const now = performance.now(); if (NET.conns.size && now - curT > 50) { curT = now; send({ type: 'cur', x: Math.round(x), y: Math.round(y) }); } }
@@ -654,17 +761,18 @@
   const fmtDate = (ms, time) => new Date(ms).toLocaleDateString('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', ...(time ? { hour: 'numeric', minute: '2-digit' } : {}) });
   const nItems = k => k === 1 ? 'عنصر واحد' : k === 2 ? 'عنصران' : k <= 10 ? `${AR(k)} عناصر` : `${AR(k)} عنصرًا`;
   const nCopies = k => k === 1 ? 'نسخة واحدة' : k === 2 ? 'نسختان' : k <= 10 ? `${AR(k)} نسخ` : `${AR(k)} نسخة`;
-  const snapOf = (n, extra) => ({ n, at: Date.now(), by: (T.state.settings.name || '').trim(), items: [...B.items.values()].filter(it => !it.del).map(clone), ...extra });
+  const snapOf = (n, extra) => ({ n, code: B.code, at: Date.now(), by: (T.state.settings.name || '').trim(), items: [...B.items.values()].filter(it => !it.del).map(clone), ...extra });
   async function autoSnap() {
     if (!B.dirty || B.n == null) return;
     B.dirty = false;
     const snap = snapOf(B.n, { id: `auto-${B.n}-${dayKey()}`, auto: true, name: 'لقاء ' + fmtDate(Date.now()) });
     if (!snap.items.length) return;
     await dbPut('snaps', snap.id, snap).catch(() => {});
+    snapUp(snap);
   }
   async function saveSnap(name) {
     const snap = snapOf(B.n, { id: 'snap-' + uid(), name });
-    await dbPut('snaps', snap.id, snap); send({ type: 'snap', snap });
+    await dbPut('snaps', snap.id, snap); send({ type: 'snap', snap }); snapUp(snap);
     toast('حُفظت النسخة: ' + name, 3000);
   }
   async function saveSnapDialog() {
@@ -676,8 +784,8 @@
   }
   async function snapsDialog(s) {
     await autoSnap();
-    const all = ((await dbAll('snaps').catch(() => [])) || []).filter(x => x.n === s.n).sort((a, b) => b.at - a.at);
-    const row = x => `<li><div><b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(x.items.length)}${x.by ? ' · ' + esc(x.by) : ''}</small></div>
+    const all = (await allSnaps(s.n)).sort((a, b) => b.at - a.at);
+    const row = x => `<li><div><b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(cnt(x))}${x.by ? ' · ' + esc(x.by) : ''}</small></div>
       <button type="button" class="btn small primary" data-view="${x.id}">راجِع</button><button type="button" class="btn small" data-rm="${x.id}" title="حذف النسخة">حذف</button></li>`;
     await T.dialogBox({
       title: 'نسخ سبورة سورة ' + esc(s.name), wide: true, ok: null, cancel: 'إغلاق',
@@ -685,8 +793,8 @@
         ${all.length ? `<ul class="snaps">${all.map(row).join('')}</ul>` : '<p class="muted">لا نسخ بعد. تُحفظ نسخة تلقائية لكل يوم تُستعمل فيه السبورة، ويمكنك حفظ نسخة باسم متى شئت.</p>'}`,
       onOpen: d => {
         $('[data-savenow]', d).onclick = () => { d.close(); saveSnapDialog(); };
-        $$('[data-view]', d).forEach(b => b.onclick = () => { d.close(); viewSnap(all.find(x => x.id === b.dataset.view)); });
-        $$('[data-rm]', d).forEach(b => b.onclick = async () => { await dbDel('snaps', b.dataset.rm); b.closest('li').remove(); toast('حُذفت النسخة'); });
+        $$('[data-view]', d).forEach(b => b.onclick = async () => { d.close(); const x = await snapGet(b.dataset.view); if (x) viewSnap(x); else toast('تعذّر تحميل النسخة'); });
+        $$('[data-rm]', d).forEach(b => b.onclick = async () => { await snapDel(b.dataset.rm); b.closest('li').remove(); toast('حُذفت النسخة'); });
       },
     });
   }
@@ -705,7 +813,7 @@
     $('[data-v=restore]', vb).onclick = async () => {
       if (!await T.dialogBox({ title: 'استعادة النسخة؟', body: '<p>ستصبح السبورة الحية (عندك وعند الطرف الآخر) مثل هذه النسخة. تُحفظ نسخة من الحالية أولًا.</p>', ok: 'استعِد' })) return;
       const keep = snapOf(B.n, { id: 'snap-' + uid(), name: 'قبل الاستعادة — ' + fmtDate(Date.now(), true) });
-      if (keep.items.length) await dbPut('snaps', keep.id, keep);
+      if (keep.items.length) { await dbPut('snaps', keep.id, keep); snapUp(keep); }
       const ids = new Set(snap.items.map(it => it.id));
       exitView();
       [...B.items.values()].filter(it => !it.del && !ids.has(it.id)).forEach(it => apply(del(it)));
@@ -754,31 +862,38 @@
     $('#topSlot').innerHTML = topHTML(s);
     bindPage(s);
     await document.fonts.ready;
-    const saved = await dbGet('boards', s.n).catch(() => null);
+    B.code = T.boardCode();
+    let saved = await dbGet('boards', kb(s.n)).catch(() => null);
+    // ما حُفظ قبل الفصل بين الحلقات (برقم السورة وحده) تتبنّاه أول حلقة تفتحه، ثم يُحذف
+    if (!saved) { saved = await dbGet('boards', s.n).catch(() => null); if (saved) { await dbPut('boards', kb(s.n), saved).catch(() => {}); dbDel('boards', s.n).catch(() => {}); } }
     if (B.n !== s.n || !B.active) return;
     (saved || []).forEach(it => B.items.set(it.id, it));
     drawAll();
     if (cams[s.n]) { B.cam = { ...cams[s.n] }; setCam(); } else fitAll();
     if (queued && queued.n === s.n) { addAyah(s.n, queued.ai); queued = null; }
     connect(s.n);
+    cloudOpen(s.n);
     askNameOnce();
-    if (q.snap) { const snap = await dbGet('snaps', q.snap).catch(() => null); if (snap && B.n === s.n) viewSnap(snap); else if (!snap) toast('لم نجد هذه النسخة'); }
+    if (q.snap) { const snap = await snapGet(q.snap); if (snap && B.n === s.n) viewSnap(snap); else if (!snap) toast('لم نجد هذه النسخة'); }
   }
 
   /* ── صفحة «السبورات»: كل السبورات ونسخها المحفوظة ── */
   async function renderBoards(app) {
     app.innerHTML = '<div class="boards-page"><p class="muted">جارٍ التحميل…</p></div>';
-    const [snaps, lives] = await Promise.all([
-      dbAll('snaps').catch(() => []),
-      Promise.all(SURAHS_LIST().map(x => dbGet('boards', x.n).then(v => [x.n, (v || []).filter(it => !it.del).length]).catch(() => [x.n, 0]))),
+    const [snaps, lives, inCloud] = await Promise.all([
+      allSnaps(),
+      Promise.all(SURAHS_LIST().map(x => dbGet('boards', kb(x.n, T.boardCode())).then(v => v || dbGet('boards', x.n)).then(v => [x.n, (v || []).filter(it => !it.del).length]).catch(() => [x.n, 0]))),
+      cloud().then(c => c ? pageAll(() => c.sb.from('board_items').select('surah').eq('owner_id', c.owner).eq('del', false).order('surah').order('id')) : []).catch(() => []),
     ]);
     if (!location.hash.startsWith('#/boards')) return;
-    const liveCount = Object.fromEntries(lives);
+    const liveCount = Object.fromEntries(lives), cc = {};
+    inCloud.forEach(r => cc[r.surah] = (cc[r.surah] || 0) + 1);
+    for (const k in cc) liveCount[k] = Math.max(liveCount[k] || 0, cc[k]);
     const by = {}; (snaps || []).forEach(x => (by[x.n] ||= []).push(x));
     const used = SURAHS_LIST().filter(x => liveCount[x.n] || by[x.n]);
     const total = (snaps || []).length;
     const row = x => `<li><a class="snap-main" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}" title="افتح النسخة للمراجعة">
-        <b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(x.items.length)}${x.by ? ' · ' + esc(x.by) : ''}</small></a>
+        <b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(cnt(x))}${x.by ? ' · ' + esc(x.by) : ''}</small></a>
         <a class="btn small primary" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}">راجِع</a>
         <button class="btn small" data-rm="${esc(x.id)}" title="حذف النسخة">حذف</button></li>`;
     app.innerHTML = `
@@ -801,7 +916,7 @@
       </div>`;
     $$('[data-rm]', app).forEach(b => b.onclick = async () => {
       if (!await T.dialogBox({ title: 'حذف النسخة؟', body: '<p>لن تستطيع مراجعتها بعد الحذف.</p>', ok: 'احذف', danger: true })) return;
-      await dbDel('snaps', b.dataset.rm); renderBoards(app); toast('حُذفت النسخة');
+      await snapDel(b.dataset.rm); renderBoards(app); toast('حُذفت النسخة');
     });
   }
   const SURAHS_LIST = () => window.SURAHS || [];
@@ -809,13 +924,13 @@
     if (!B.active) return;
     B.active = false; if (B.textBox) commitText();
     if (REC.mr) REC.mr.stop();
-    AUD.pause(); clearTimeout(B.saveT); dbPut('boards', B.n, [...B.items.values()]).catch(() => {});
-    autoSnap(); B.view = null;
+    AUD.pause(); clearTimeout(B.saveT); dbPut('boards', kb(B.n), [...B.items.values()]).catch(() => {});
+    autoSnap(); cloudClose(); B.view = null;
     document.removeEventListener('pointerdown', B.closePicks);
     $('#topSlot').innerHTML = '';
     disconnect(); B.n = null;
   }
   // إغلاق التبويب أو إخفاؤه: نحفظ السبورة ونسخة اليوم
-  addEventListener('visibilitychange', () => { if (document.hidden && B.active) { dbPut('boards', B.n, [...B.items.values()]).catch(() => {}); autoSnap(); } });
+  addEventListener('visibilitychange', () => { if (document.hidden && B.active) { dbPut('boards', kb(B.n), [...B.items.values()]).catch(() => {}); autoSnap(); cloudFlush(); } });
   window.BOARD = { open, leave, renderBoards, queueAyah: (n, ai) => { queued = { n: +n, ai }; } };
 })();

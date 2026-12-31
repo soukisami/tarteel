@@ -169,8 +169,11 @@
   function banner(html, n, key) {
     if (key && seenBanner.has(key)) return; if (key) seenBanner.add(key);
     let b = $('#liveBanner');
+    // الدعوة أهم من «فتح السبورة»: لا يغطّيها خبر الحضور للسبورة نفسها
+    if (key && b && !b.hidden && b.dataset.invite === String(n)) return;
     if (!b) { b = document.createElement('div'); b.id = 'liveBanner'; b.className = 'live-banner'; b.setAttribute('role', 'status'); document.body.append(b); }
     b.innerHTML = `<span class="live-dot"></span><span>${html}</span><a class="btn small primary" href="#/board/${n}">انضم</a><button class="btn small ghost" data-x title="إغلاق">×</button>`;
+    b.dataset.invite = key ? '' : String(n);
     b.hidden = false; $('[data-x]', b).onclick = () => { b.hidden = true; }; $('a', b).onclick = () => { b.hidden = true; };
     clearTimeout(b._t); b._t = setTimeout(() => { b.hidden = true; }, 45000);
   }
@@ -275,12 +278,16 @@
   /* ── المواعيد ── */
   const fmtWhen = iso => new Date(iso).toLocaleString('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
   const fmtTime = iso => new Date(iso).toLocaleTimeString('ar-u-nu-arab', { hour: 'numeric', minute: '2-digit' });
+  // العدد بلفظه الصحيح: ١ مفرد، ٢ مثنى، ٣–١٠ جمع، ١١ فما فوق مفرد منصوب
+  const cnt = (k, one, two, few, many) => k === 1 ? one : k === 2 ? two : k <= 10 ? `${AR(k)} ${few}` : `${AR(k)} ${many}`;
   function untilText(iso) {
-    const ms = new Date(iso) - Date.now(), min = Math.round(ms / 6e4);
+    const at = new Date(iso), ms = at - Date.now(), min = Math.round(ms / 6e4);
     if (ms < 0) return min > -180 ? 'الآن' : '';
-    if (min < 60) return `بعد ${AR(min)} دقيقة`;
-    const h = Math.round(min / 60); if (h < 24) return h === 1 ? 'بعد ساعة' : h === 2 ? 'بعد ساعتين' : `بعد ${AR(h)} ساعات`;
-    const d = Math.round(h / 24); return d === 1 ? 'غدًا' : d === 2 ? 'بعد يومين' : d <= 10 ? `بعد ${AR(d)} أيام` : `بعد ${AR(d)} يومًا`;
+    if (min < 60) return 'بعد ' + cnt(Math.max(1, min), 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+    // بالأيام التقويمية لا بعدد الساعات: لقاء الغد «غدًا» ولو بعد ٣٠ ساعة
+    const d = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()) - new Date(new Date().setHours(0, 0, 0, 0))) / 864e5);
+    if (d < 1) { const h = Math.round(min / 60); return 'بعد ' + cnt(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة'); }
+    return d === 1 ? 'غدًا' : 'بعد ' + cnt(d, 'يوم', 'يومين', 'أيام', 'يومًا');
   }
   const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const DOW = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
@@ -681,7 +688,15 @@
     // رابط تأكيد البريد (PKCE) يعود بـ ?code= ؛ نظّف العنوان بعد الدخول
     if (location.search.includes('code=')) setTimeout(() => history.replaceState(null, '', location.pathname + (location.hash || '#/circle')), 1500);
   } else { A.ready = true; readyRes(); }
-  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; }, canShare, shareNote,
+  // السبورات في الحساب: صاحبها صاحب رمز السبورات (المعلّم للحلقة، أو أنت إن لم ترتبط)
+  async function cloud() {
+    if (!sb) return null;
+    await Promise.race([readyP, new Promise(r => setTimeout(r, 5000))]);
+    if (!A.user || !A.me) return null;
+    const t = A.me.role === 'teacher' ? null : (accepted()[0] || {}).teacher_id;
+    return { sb, uid: A.user.id, owner: t || A.user.id };
+  }
+  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; }, canShare, shareNote, cloud,
     presence: () => Object.values(online), invite: (n, to) => invite(n, to),
     teacherName: () => { const l = accepted()[0]; return l ? partner(l).name : ''; } };
 })();
