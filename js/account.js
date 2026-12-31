@@ -140,39 +140,45 @@
   const curBoard = () => { const m = location.hash.match(/^#\/board\/(\d+)/); return m ? +m[1] : null; };
   const boardName = n => 'سبورة سورة ' + surahName(n);
   const linkedTo = uid => accepted().some(l => l.teacher_id === uid || l.student_id === uid);
+  const curSp = () => (window.BOARD && window.BOARD.spaceKey && window.BOARD.spaceKey()) || null;
+  const mySp = k => !k || spaceList().some(o => o.key === k);   // لا نُظهر خبر سبورة خاصة بطالب آخر
+  const spQ = k => k ? '?sp=' + k : '';
+  const linkFor = m => accepted().find(l => l.teacher_id === m.teacher_id && l.student_id === m.student_id);
+  const meetSp = m => { const l = linkFor(m); return l ? '?sp=p' + l.id : ''; };
   const roomCode = () => { if (!A.me) return ''; const t = A.me.role === 'teacher' ? A.me : A.people[(accepted()[0] || {}).teacher_id]; return accepted().length && t ? t.board_code || '' : ''; };
   function presenceStart() {
     const room = roomCode();
     if (pres && presRoom === room) return;
     presenceStop(); if (!room) return;
     presRoom = room;
-    pres = sb.channel('presence-' + room, { config: { presence: { key: A.user.id }, broadcast: { self: false } } });
+    // قناة خاصة: لا يدخلها إلا المعلّم وطلابه المرتبطون (سياسة realtime.messages في الخادم)
+    pres = sb.channel('presence-' + room, { config: { private: true, presence: { key: A.user.id }, broadcast: { self: false } } });
     pres.on('presence', { event: 'sync' }, () => {
       const prev = online; online = {};
-      Object.entries(pres.presenceState()).forEach(([uid, metas]) => { if (uid === A.user.id || !linkedTo(uid)) return; const m = metas[metas.length - 1] || {}; online[uid] = { uid, name: m.name || (A.people[uid] || {}).name || '', board: m.board || null }; });
+      Object.entries(pres.presenceState()).forEach(([uid, metas]) => { if (uid === A.user.id || !linkedTo(uid)) return; const m = metas[metas.length - 1] || {}; const ok = mySp(m.sp); online[uid] = { uid, name: m.name || (A.people[uid] || {}).name || '', board: ok ? m.board || null : null, sp: ok ? m.sp || null : null }; });
       Object.values(online).forEach(p => { const was = prev[p.uid];
-        if (p.board && (!was || was.board !== p.board) && curBoard() !== p.board) banner(`${esc(p.name)} فتح ${boardName(p.board)}`, p.board, p.uid + ':' + p.board); });
+        if (p.board && (!was || was.board !== p.board || was.sp !== p.sp) && (curBoard() !== p.board || curSp() !== p.sp)) banner(`${esc(p.name)} فتح ${boardName(p.board)}`, p.board, p.uid + ':' + p.board + ':' + p.sp, p.sp); });
       document.dispatchEvent(new CustomEvent('tarteel:presence'));
     }).on('broadcast', { event: 'invite' }, ({ payload: x }) => {
-      if (!x || (x.to && x.to !== A.user.id) || !linkedTo(x.from) || curBoard() === x.n) return;
-      banner(`${esc(x.name)} ${x.meet ? 'بدأ اللقاء — ' : 'يدعوك إلى '}${boardName(x.n)}`, x.n);
+      if (!x || (x.to && x.to !== A.user.id) || !linkedTo(x.from) || !mySp(x.sp) || (curBoard() === x.n && curSp() === (x.sp || null))) return;
+      banner(`${esc(x.name)} ${x.meet ? 'بدأ اللقاء — ' : 'يدعوك إلى '}${boardName(x.n)}`, x.n, null, x.sp);
     }).subscribe(st => { if (st === 'SUBSCRIBED') { presReady = true; track(); } });
   }
   function presenceStop() { if (pres) { sb.removeChannel(pres); pres = null; presRoom = ''; presReady = false; online = {}; document.dispatchEvent(new CustomEvent('tarteel:presence')); } }
-  const track = () => { if (pres && presReady && A.me) pres.track({ name: A.me.name, board: curBoard() }); };
-  function invite(n, to, meet) {
+  const track = () => { if (pres && presReady && A.me) pres.track({ name: A.me.name, board: curBoard(), sp: curBoard() ? curSp() : null }); };
+  function invite(n, to, meet, sp) {
     if (!pres) return false;
-    pres.send({ type: 'broadcast', event: 'invite', payload: { from: A.user.id, name: A.me.name, n, to: to || null, meet: !!meet } });
+    pres.send({ type: 'broadcast', event: 'invite', payload: { from: A.user.id, name: A.me.name, n, sp: sp || curSp(), to: to || null, meet: !!meet } });
     return true;
   }
   // شريط صغير أعلى الصفحة: «فتح سامي سبورة الإخلاص — انضم»
-  function banner(html, n, key) {
+  function banner(html, n, key, sp) {
     if (key && seenBanner.has(key)) return; if (key) seenBanner.add(key);
     let b = $('#liveBanner');
     // الدعوة أهم من «فتح السبورة»: لا يغطّيها خبر الحضور للسبورة نفسها
     if (key && b && !b.hidden && b.dataset.invite === String(n)) return;
     if (!b) { b = document.createElement('div'); b.id = 'liveBanner'; b.className = 'live-banner'; b.setAttribute('role', 'status'); document.body.append(b); }
-    b.innerHTML = `<span class="live-dot"></span><span>${html}</span><a class="btn small primary" href="#/board/${n}">انضم</a><button class="btn small ghost" data-x title="إغلاق">×</button>`;
+    b.innerHTML = `<span class="live-dot"></span><span>${html}</span><a class="btn small primary" href="#/board/${n}${spQ(sp)}">انضم</a><button class="btn small ghost" data-x title="إغلاق">×</button>`;
     b.dataset.invite = key ? '' : String(n);
     b.hidden = false; $('[data-x]', b).onclick = () => { b.hidden = true; }; $('a', b).onclick = () => { b.hidden = true; };
     clearTimeout(b._t); b._t = setTimeout(() => { b.hidden = true; }, 45000);
@@ -183,7 +189,7 @@
     const m = A.meets.find(x => x.id === +a.dataset.start); if (!m) return;
     const to = A.me.role === 'teacher' ? m.student_id : m.teacher_id, name = (A.people[to] || {}).name || 'الطرف الآخر';
     sessionStorage.setItem('tarteel.live', String(m.id));
-    invite(m.surahs[0], to, true);
+    { const l = linkFor(m); invite(m.surahs[0], to, true, l ? 'p' + l.id : null); }
     toast(online[to] ? `أُبلغ ${name} أنك بدأت اللقاء` : `${name} غير متصل الآن — يرى الدعوة حين يدخل إلى المنصة`, 3500);
   });
   let lastHash = location.hash;
@@ -354,7 +360,7 @@
       <div class="meet-when"><b>${fmtWhen(x.starts_at)}</b><small>${AR(x.minutes)} دقيقة${x.status === 'planned' && !past ? ' · ' + untilText(x.starts_at) : ''}${x.status === 'done' ? ' · تمّ ✓' : x.status === 'cancelled' ? ' · أُلغي' : past ? ' · انتهى موعده' : ''}</small></div>
       <div class="meet-info">${x.surahs.length ? surahLinks(x.surahs) : '<span class="muted">بلا سور محدّدة</span>'}${A.me.role === 'teacher' ? ` · ${esc(other.name || '')}` : ''}${x.note ? `<p>${esc(x.note)}</p>` : ''}<small class="muted meet-by">${mine ? 'حدّدته أنت' : 'حدّده ' + esc(other.name || 'الطرف الآخر')}</small></div>
       <div class="meet-actions">
-        ${x.status === 'planned' && x.surahs.length && !past ? `<a class="btn small" href="#/board/${x.surahs[0]}" data-start="${x.id}">ابدأ اللقاء</a>` : ''}
+        ${x.status === 'planned' && x.surahs.length && !past ? `<a class="btn small" href="#/board/${x.surahs[0]}${meetSp(x)}" data-start="${x.id}">ابدأ اللقاء</a>` : ''}
         ${x.status === 'planned' ? `<button class="btn small primary" data-meet="${x.id}" data-to="done">تمّ</button>` : `<button class="btn small" data-meet="${x.id}" data-to="planned">إعادة</button>`}
         <button class="btn small ts-more" data-meetmenu="${x.id}" title="المزيد" aria-haspopup="true">⋯</button>
       </div></li>`;
@@ -407,7 +413,7 @@
     next: () => { const nx = nextMeet(); if (!nx) return '';
       const live = new Date(nx.starts_at).getTime() - Date.now() < 30 * 6e4;
       return `<div class="next-meet"><span>اللقاء القادم</span><b>${fmtWhen(nx.starts_at)}</b><em>${untilText(nx.starts_at)}</em>${nx.surahs.length ? `<small>${surahsText(nx.surahs)}</small>` : ''}
-        ${nx.surahs.length ? `<a class="btn small${live ? ' on' : ''}" href="#/board/${nx.surahs[0]}" data-start="${nx.id}">ابدأ اللقاء</a>` : ''}</div>`; },
+        ${nx.surahs.length ? `<a class="btn small${live ? ' on' : ''}" href="#/board/${nx.surahs[0]}${meetSp(nx)}" data-start="${nx.id}">ابدأ اللقاء</a>` : ''}</div>`; },
     who: () => { const acc = accepted(); if (A.me.role !== 'teacher' || acc.length < 2) return '';
       return `<span class="muted small">الطالب:</span>${[['all', 'الكل'], ...acc.map(l => [String(l.id), partner(l).name])].map(([v, n]) => `<button type="button" class="chip-btn${who === v ? ' on' : ''}" data-who="${v}">${esc(n)}</button>`).join('')}`; },
     tabs: () => { const isT = A.me.role === 'teacher', ts = A.tasks.filter(forWho);
@@ -534,8 +540,12 @@
     if ('signout' in d) { unsubscribe(); await sb.auth.signOut(); toast('خرجت من الحساب'); }
     else if ('copylink' in d) T.copyText(linkUrl(), `نُسخ رابط الربط — أرسله إلى ${A.me.role === 'teacher' ? 'طالبك' : 'معلّمك'}`);
     else if ('editMe' in d) {
+      let wantDel = false;
       const f = await T.dialogBox({ title: 'تعديل الحساب', ok: 'حفظ', body: `<label class="dlg-field">الاسم<input name="name" value="${esc(A.me.name)}" maxlength="40" required></label>
-        <div class="dlg-field">أنا<div class="role-pick">${Object.entries(ROLE).map(([k, v]) => `<label><input type="radio" name="role" value="${k}" ${A.me.role === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>` });
+        <div class="dlg-field">أنا<div class="role-pick">${Object.entries(ROLE).map(([k, v]) => `<label><input type="radio" name="role" value="${k}" ${A.me.role === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
+        <button type="button" class="link-danger" data-delme>حذف حسابي…</button>`,
+        onOpen: d => { $('[data-delme]', d).onclick = () => { wantDel = true; d.close(); }; } });
+      if (wantDel) return deleteMe();
       if (f) run(sb.from('profiles').update({ name: f.get('name').trim(), role: f.get('role') }).eq('id', A.user.id), 'حُفظ');
     }
     else if (d.ctab) { setTab(d.ctab); if (d.ctab === 'meets') draw(); }
@@ -624,7 +634,7 @@
       if (task) parts.push(`<a class="acct-item" href="${task.surahs.length ? '#/surah/' + task.surahs[0] : '#/circle'}"><span>${task.status === 'redo' ? 'تحتاج مراجعة' : 'مهمتك القادمة'}</span><b>${esc(task.title)}</b><small>${dueText(task) || 'بلا موعد'}${open.length > 1 ? ` · <span class="muted">${open.length === 2 ? 'ومعها مهمة أخرى' : open.length === 3 ? 'ومعها مهمتان أخريان' : `ومعها ${AR(open.length - 1)} مهام أخرى`}</span>` : ''}</small></a>`);
     }
     if (nx) parts.push(`<div class="acct-item meet"><span>لقاؤك القادم</span><b>${fmtWhen(nx.starts_at)}</b><small>${untilText(nx.starts_at)}${nx.surahs.length ? ' · ' + surahsText(nx.surahs) : ''}${isT ? ' · ' + esc((A.people[nx.student_id] || {}).name || '') : ''}</small>
-      ${nx.surahs.length ? `<a class="btn small primary" href="#/board/${nx.surahs[0]}" data-start="${nx.id}">ابدأ اللقاء</a>` : ''}</div>`);
+      ${nx.surahs.length ? `<a class="btn small primary" href="#/board/${nx.surahs[0]}${meetSp(nx)}" data-start="${nx.id}">ابدأ اللقاء</a>` : ''}</div>`);
     return parts.length ? `<div class="acct-strip">${parts.join('')}</div>` : '';
   }
   function surahSlot(n) {
@@ -688,6 +698,44 @@
     // رابط تأكيد البريد (PKCE) يعود بـ ?code= ؛ نظّف العنوان بعد الدخول
     if (location.search.includes('code=')) setTimeout(() => history.replaceState(null, '', location.pathname + (location.hash || '#/circle')), 1500);
   } else { A.ready = true; readyRes(); }
+  /* السبورات: «سبورة الحلقة» (المعلّم وكل طلابه، space = 0) و«سبورة خاصة» لكل زوج (space = رقم الربط).
+   * لكل منها رمز غرفة مختلف: الحلقة برمز المعلّم، والخاصة بسرّ الربط الذي لا يراه إلا الطرفان. */
+  function spaceList() {
+    if (!A.user || !A.me) return [];
+    const L = accepted(), out = [];
+    if (A.me.role === 'teacher') {
+      L.forEach(l => out.push({ key: 'p' + l.id, space: l.id, owner: A.user.id, code: l.board_secret, with: l.student_id, label: 'خاصة مع ' + partner(l).name, short: partner(l).name, adopt: L.length === 1 ? A.me.board_code : null }));
+      if (A.me.board_code) out.push({ key: 'c', space: 0, owner: A.user.id, code: A.me.board_code, label: L.length > 1 ? 'سبورة الحلقة (كل الطلاب)' : 'سبورة الحلقة', short: 'الحلقة' });
+    } else if (L.length) {
+      const l = L[0], t = A.people[l.teacher_id] || {};
+      out.push({ key: 'p' + l.id, space: l.id, owner: l.teacher_id, code: l.board_secret, with: l.teacher_id, label: 'خاصة مع ' + (t.name || 'معلّمك'), short: 'خاصة', adopt: t.board_code || null });
+      if (t.board_code) out.push({ key: 'c', space: 0, owner: l.teacher_id, code: t.board_code, label: 'سبورة الحلقة (مع كل الطلاب)', short: 'الحلقة' });
+    }
+    return out.filter(o => o.code);
+  }
+  async function spaces() {
+    if (!sb) return [];
+    await Promise.race([readyP, new Promise(r => setTimeout(r, 5000))]);
+    return spaceList();
+  }
+  // حذف الحساب: التسجيلات المرفوعة، ثم المستخدم وكل بياناته في الخادم (بالتتابع). ما على الجهاز يبقى
+  async function deleteMe() {
+    const f = await T.dialogBox({ title: 'حذف الحساب نهائيًا؟', danger: true, ok: 'احذف حسابي',
+      body: `<p>يُحذف من الخادم: حسابك، والربط، والمهام، والمواعيد، والملاحظات المشارَكة${A.me.role === 'teacher' ? '، وسبوراتك ونسخها وتسجيلاتها عند طلابك' : ''}. لا يمكن التراجع.</p>
+        <p class="muted">ما على هذا الجهاز (التقدّم والملاحظات والسبورات) يبقى كما هو.</p>
+        <label class="dlg-field">اكتب «احذف» للتأكيد<input name="sure" autocomplete="off" required pattern="احذف"></label>` });
+    if (!f || f.get('sure').trim() !== 'احذف') return;
+    try {
+      const uid = A.user.id, files = [];
+      const walk = async p => { const { data } = await sb.storage.from('board-audio').list(p, { limit: 1000 }); for (const x of data || []) { if (x.id) files.push(p + '/' + x.name); else await walk(p + '/' + x.name); } };
+      await walk(uid);
+      for (let i = 0; i < files.length; i += 100) await sb.storage.from('board-audio').remove(files.slice(i, i + 100));
+    } catch (e) { /* لا يمنع حذف الحساب */ }
+    const { error } = await sb.rpc('delete_me');
+    if (error) return toast(errMsg(error), 4000);
+    unsubscribe(); await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+    toast('حُذف حسابك', 3000); location.hash = '#/';
+  }
   // السبورات في الحساب: صاحبها صاحب رمز السبورات (المعلّم للحلقة، أو أنت إن لم ترتبط)
   async function cloud() {
     if (!sb) return null;
@@ -696,7 +744,7 @@
     const t = A.me.role === 'teacher' ? null : (accepted()[0] || {}).teacher_id;
     return { sb, uid: A.user.id, owner: t || A.user.id };
   }
-  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; }, canShare, shareNote, cloud,
+  window.ACCOUNT = { render, link, fill: () => { if (A.ready) fill(); }, get me() { return A.me; }, canShare, shareNote, cloud, spaces,
     presence: () => Object.values(online), invite: (n, to) => invite(n, to),
     teacherName: () => { const l = accepted()[0]; return l ? partner(l).name : ''; } };
 })();
