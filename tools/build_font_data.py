@@ -9,5 +9,6 @@ root = pathlib.Path(__file__).resolve().parent.parent
 b64 = base64.b64encode((root / 'fonts/AmiriQuran.woff2').read_bytes()).decode()
 (root / 'js/font-quran.js').write_text(
     '// مُولَّد بواسطة tools/build_font_data.py — لا تعدّله يدويًا\n'
+    '// Amiri Quran © The Amiri Project Authors — SIL Open Font License 1.1 (fonts/OFL-Amiri.txt)\n'
     f'window.QURAN_FONT_B64 = "{b64}";\n', encoding='utf-8')
 print('js/font-quran.js', len(b64) // 1024, 'KB')

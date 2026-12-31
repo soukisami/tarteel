@@ -94,12 +94,12 @@
       g.append(svgEl('ellipse', { ...strokeAttrs(it), cx: it.w2 / 2, cy: it.h2 / 2, rx: Math.abs(it.w2 / 2), ry: Math.abs(it.h2 / 2) }));
     } else if (it.t === 'text') {
       const t = svgEl('text', { fill: it.c, 'font-size': it.s, direction: 'rtl', 'text-anchor': 'start', class: 'bd-txt' });
-      it.text.split('\n').forEach((line, i) => { const sp = svgEl('tspan', { x: 0, dy: i ? it.s * 1.5 : it.s }); sp.textContent = line || ' '; t.append(sp); });
+      String(it.text ?? '').split('\n').forEach((line, i) => { const sp = svgEl('tspan', { x: 0, dy: i ? it.s * 1.5 : it.s }); sp.textContent = line || ' '; t.append(sp); });
       g.append(t);
     } else if (it.t === 'ayah') {
       const s = T.bySurah(it.n);
       const fo = svgEl('foreignObject', { width: it.w, height: it.h });
-      fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" class="bd-card">${s ? T.ayahCardHTML(s, it.ai, it.mode, it.wajh) : ''}</div>`;
+      fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" class="bd-card">${s && s.ayat[it.ai] ? T.ayahCardHTML(s, it.ai, it.mode, it.wajh) : ''}</div>`;
       g.append(fo);
       if (T.hasAudio()) g.append(playBadge(20, 20));
     } else if (it.t === 'voice') {
@@ -122,6 +122,7 @@
 
   /* ── تطبيق التغييرات ── */
   function apply(it, { remote = false, undoable = true, quiet = false } = {}) {
+    if (remote && (!it || typeof it !== 'object' || typeof it.id !== 'string' || it.id.length > 64)) return false; // رسالة غير صالحة من الطرف الآخر
     const prev = B.items.get(it.id);
     if (remote && !newer(it, prev)) return false;
     if (!remote) { it.v = Math.max(Date.now(), prev ? prev.v + 1 : 0); it.by = ME; }

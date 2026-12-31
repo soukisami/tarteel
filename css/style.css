@@ -86,8 +86,7 @@ button { cursor: pointer; }
   .mainnav a.active .nav-ico { background: var(--primary-soft); border-radius: 999px; padding: 2px 14px; width: 52px; box-sizing: border-box; }
   .nav-ico { display: block; }
   .nav-badge { top: 0; inset-inline-end: calc(50% - 22px); }
-  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  main:has(> .surah-layout) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  main { padding-bottom: 8px; }
   .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
   body.wide .mainnav { display: none; }
   body.wide .toast { bottom: 22px; }
@@ -1005,3 +1004,21 @@ a.acct-item:hover { border-color: var(--gold); }
 /* لقاء المراجعة */
 .chip.review-chip { --c: var(--ink3); }
 .review-note { margin: 4px 0 0; font-size: 14px; }
+
+/* ── صفحة المصادر ── */
+.sources { max-width: 760px; margin: 0 auto; }
+.src-lead { color: var(--ink2); margin-top: -6px; }
+.src-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 18px; }
+.src-toc .chip { --c: var(--primary); text-decoration: none; }
+.src-sec { margin-bottom: 14px; line-height: 1.9; }
+.src-sec h2, .src-warn h2 { margin: 0 0 8px; font-size: 20px; color: var(--primary); }
+.src-sec h3 { margin: 14px 0 4px; font-size: 16px; }
+.src-sec ul { margin: 4px 0; padding-inline-start: 22px; }
+.src-sec a { color: var(--primary); }
+.src-note { color: var(--ink2); font-size: 14px; border-inline-start: 3px solid var(--line); padding-inline-start: 10px; }
+.src-warn { border-inline-start: 4px solid var(--primary); line-height: 1.9; }
+.site-foot { text-align: center; padding: 18px 12px 28px; font-size: 13px; }
+.site-foot a { color: var(--ink3); text-decoration: none; }
+.site-foot a:hover { color: var(--primary); text-decoration: underline; }
+body.wide .site-foot { display: none; }
+@media (max-width: 700px) { .site-foot { padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }

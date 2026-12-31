@@ -1,0 +1,611 @@
+{
+ "generated": "2026-12-30",
+ "sources": {
+  "kfgqpc_qaloon_v10": "https://raw.githubusercontent.com/thetruetruth/quran-data-kfgqpc/main/qaloon/data/QaloonData_v10.json (sha256 18465c40ebeec40a92eb98745c9b89796ac6e31f6e93988883dfb6602faaea95, repo commit 281dbbe)",
+  "kfgqpc_qaloon_v8": "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ara-quranqaloon.json (sha256 038858cc582dfb9844b63fb342035a1bcea8e82843178ef122fb6ffae6512cb5; Kufi numbering, compared per surah)",
+  "kfgqpc_hafs_v18": "https://raw.githubusercontent.com/thetruetruth/quran-data-kfgqpc/main/hafs/data/hafsData_v18.json (Kufi numbering; reference only)"
+ },
+ "normalisation": "Qalun hamzat-wasl (alef+haraka+U+06EC) -> U+0671; yeh barree -> alef maksura; open tanween (U+0656/0657/065E, U+08F0-08F2) -> standard; haraka+U+06E2 at ayah end -> tanween; fathatan on alef moved before alef; U+06E0 and U+06D6 removed; madd sign U+0653 ignored at diacritics level. skeleton level: all marks removed, hamza seats unified.",
+ "v10_vs_v8_surah_identical": {
+  "105": true,
+  "106": true,
+  "107": true,
+  "108": true,
+  "109": true,
+  "110": true,
+  "111": true,
+  "112": true,
+  "113": true,
+  "114": true
+ },
+ "ayat": [
+  {
+   "surah": 114,
+   "ayah": 1,
+   "app_raw": "قُلْ أَعُوذُ بِرَبِّ ٱ{sh:ل}{gh:نَّ}{ar:ا}سِ",
+   "app_iskan": "قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ",
+   "app_silah": "قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ",
+   "kfgqpc_qaloon_v10": "قُلْ أَعُوذُ بِرَبِّ اِ۬لنَّاسِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 114,
+   "ayah": 2,
+   "app_raw": "مَلِكِ ٱ{sh:ل}{gh:نَّ}{ar:ا}سِ",
+   "app_iskan": "مَلِكِ ٱلنَّاسِ",
+   "app_silah": "مَلِكِ ٱلنَّاسِ",
+   "kfgqpc_qaloon_v10": "مَلِكِ اِ۬لنَّاسِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "مَلِكِ ٱلنَّاسِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 114,
+   "ayah": 3,
+   "app_raw": "إِلَٰهِ ٱ{sh:ل}{gh:نَّ}{ar:ا}سِ",
+   "app_iskan": "إِلَٰهِ ٱلنَّاسِ",
+   "app_silah": "إِلَٰهِ ٱلنَّاسِ",
+   "kfgqpc_qaloon_v10": "إِلَٰهِ اِ۬لنَّاسِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "إِلَٰهِ ٱلنَّاسِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 114,
+   "ayah": 4,
+   "app_raw": "مِ{ik:ن} شَرِّ ٱ{qm:لْ}وَسْوَاسِ ٱ{qm:لْ}خَ{gh:نَّ}{ar:ا}سِ",
+   "app_iskan": "مِن شَرِّ ٱلْوَسْوَاسِ ٱلْخَنَّاسِ",
+   "app_silah": "مِن شَرِّ ٱلْوَسْوَاسِ ٱلْخَنَّاسِ",
+   "kfgqpc_qaloon_v10": "مِن شَرِّ اِ۬لْوَسْوَاسِ اِ۬لْخَنَّاسِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 114,
+   "ayah": 5,
+   "app_raw": "ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ ٱ{sh:ل}{gh:نَّ}{ar:ا}سِ",
+   "app_iskan": "ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ ٱلنَّاسِ",
+   "app_silah": "ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ ٱلنَّاسِ",
+   "kfgqpc_qaloon_v10": "اِ۬لذِے يُوَسْوِسُ فِے صُدُورِ اِ۬لنَّاسِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ",
+   "diff_skeleton": [],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "الَّذِى",
+     "qaloon": "الذِى"
+    }
+   ]
+  },
+  {
+   "surah": 114,
+   "ayah": 6,
+   "app_raw": "مِنَ ٱ{qm:لْ}جِ{gh:نَّ}ةِ وَٱ{sh:ل}{gh:نَّ}{ar:ا}سِ",
+   "app_iskan": "مِنَ ٱلْجِنَّةِ وَٱلنَّاسِ",
+   "app_silah": "مِنَ ٱلْجِنَّةِ وَٱلنَّاسِ",
+   "kfgqpc_qaloon_v10": "مِنَ اَ۬لْجِنَّةِ وَالنَّاسِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 113,
+   "ayah": 1,
+   "app_raw": "قُلْ أَعُوذُ بِرَبِّ ٱ{qm:لْ}فَلَ{qq:قِ}",
+   "app_iskan": "قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ",
+   "app_silah": "قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ",
+   "kfgqpc_qaloon_v10": "قُلْ أَعُوذُ بِرَبِّ اِ۬لْفَلَقِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 113,
+   "ayah": 2,
+   "app_raw": "مِ{ik:ن} شَرِّ مَا خَلَ{qq:قَ}",
+   "app_iskan": "مِن شَرِّ مَا خَلَقَ",
+   "app_silah": "مِن شَرِّ مَا خَلَقَ",
+   "kfgqpc_qaloon_v10": "مِن شَرِّ مَا خَلَقَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "مِن شَرِّ مَا خَلَقَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 113,
+   "ayah": 3,
+   "app_raw": "وَمِ{ik:ن} شَرِّ غَاسِ{iz:قٍ} إِذَا وَقَ{qq:بَ}",
+   "app_iskan": "وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+   "app_silah": "وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+   "kfgqpc_qaloon_v10": "وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 113,
+   "ayah": 4,
+   "app_raw": "وَمِ{ik:ن} شَرِّ ٱ{sh:ل}{gh:نَّ}فَّٰثَٰتِ فِى ٱ{qm:لْ}عُقَ{qq:دِ}",
+   "app_iskan": "وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِى ٱلْعُقَدِ",
+   "app_silah": "وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِى ٱلْعُقَدِ",
+   "kfgqpc_qaloon_v10": "وَمِن شَرِّ اِ۬لنَّفَّٰثَٰتِ فِے اِ۬لْعُقَدِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 113,
+   "ayah": 5,
+   "app_raw": "وَمِ{ik:ن} شَرِّ حَاسِ{iz:دٍ} إِذَا حَسَ{qq:دَ}",
+   "app_iskan": "وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+   "app_silah": "وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+   "kfgqpc_qaloon_v10": "وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 112,
+   "ayah": 1,
+   "app_raw": "قُلْ هُوَ ٱللَّهُ أَحَ{qq:دٌ}",
+   "app_iskan": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+   "app_silah": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+   "kfgqpc_qaloon_v10": "قُلْ هُوَ اَ۬للَّهُ أَحَدٌ",
+   "kfgqpc_hafs_v18_kufi_numbering": "قُلۡ هُوَ ٱللَّهُ أَحَدٌ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 112,
+   "ayah": 2,
+   "app_raw": "ٱللَّهُ ٱ{sh:ل}صَّمَ{qq:دُ}",
+   "app_iskan": "ٱللَّهُ ٱلصَّمَدُ",
+   "app_silah": "ٱللَّهُ ٱلصَّمَدُ",
+   "kfgqpc_qaloon_v10": "اِ۬للَّهُ اُ۬لصَّمَدُ",
+   "kfgqpc_hafs_v18_kufi_numbering": "ٱللَّهُ ٱلصَّمَدُ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 112,
+   "ayah": 3,
+   "app_raw": "لَ{izs:مْ} يَلِ{qq:دْ} وَلَ{izs:مْ} يُولَ{qq:دْ}",
+   "app_iskan": "لَمْ يَلِدْ وَلَمْ يُولَدْ",
+   "app_silah": "لَمْ يَلِدْ وَلَمْ يُولَدْ",
+   "kfgqpc_qaloon_v10": "لَمْ يَلِدْ وَلَمْ يُولَدْ",
+   "kfgqpc_hafs_v18_kufi_numbering": "لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 112,
+   "ayah": 4,
+   "app_raw": "وَلَ{izs:مْ} يَكُ{in:ن لَّ}هُۥ كُفُ{iz:ؤًا} أَحَ{qq:دٌ}",
+   "app_iskan": "وَلَمْ يَكُن لَّهُۥ كُفُؤًا أَحَدٌ",
+   "app_silah": "وَلَمْ يَكُن لَّهُۥ كُفُؤًا أَحَدٌ",
+   "kfgqpc_qaloon_v10": "وَلَمْ يَكُن لَّهُۥ كُفُؤاً أَحَدٌ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدٌ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 111,
+   "ayah": 1,
+   "app_raw": "تَبَّتْ يَدَ{mf:آ} أَبِى لَهَ{ig:بٍ وَ}تَ{qq:بَّ}",
+   "app_iskan": "تَبَّتْ يَدَآ أَبِى لَهَبٍ وَتَبَّ",
+   "app_silah": "تَبَّتْ يَدَآ أَبِى لَهَبٍ وَتَبَّ",
+   "kfgqpc_qaloon_v10": "تَبَّتْ يَدَا أَبِے لَهَبٍ وَتَبَّ",
+   "kfgqpc_hafs_v18_kufi_numbering": "تَبَّتۡ يَدَآ أَبِي لَهَبٍ وَتَبَّ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 111,
+   "ayah": 2,
+   "app_raw": "مَ{mf:آ} أَغْنَىٰ عَ{iz:نْ}هُ مَالُهُۥ وَمَا كَسَ{qq:بَ}",
+   "app_iskan": "مَآ أَغْنَىٰ عَنْهُ مَالُهُۥ وَمَا كَسَبَ",
+   "app_silah": "مَآ أَغْنَىٰ عَنْهُ مَالُهُۥ وَمَا كَسَبَ",
+   "kfgqpc_qaloon_v10": "مَا أَغْنَىٰ عَنْهُ مَالُهُۥ وَمَا كَسَبَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "مَآ أَغۡنَىٰ عَنۡهُ مَالُهُۥ وَمَا كَسَبَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 111,
+   "ayah": 3,
+   "app_raw": "سَيَصْلَىٰ نَا{ik:رًا} ذَاتَ لَهَ{qq:بٍ}",
+   "app_iskan": "سَيَصْلَىٰ نَارًا ذَاتَ لَهَبٍ",
+   "app_silah": "سَيَصْلَىٰ نَارًا ذَاتَ لَهَبٍ",
+   "kfgqpc_qaloon_v10": "سَيَصْلَىٰ نَاراً ذَاتَ لَهَبٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "سَيَصۡلَىٰ نَارًا ذَاتَ لَهَبٍ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 111,
+   "ayah": 4,
+   "app_raw": "وَٱمْرَأَتُهُۥ حَ{gh:مَّ}الَةُ ٱ{qm:لْ}حَطَ{qq:بِ}",
+   "app_iskan": "وَٱمْرَأَتُهُۥ حَمَّالَةُ ٱلْحَطَبِ",
+   "app_silah": "وَٱمْرَأَتُهُۥ حَمَّالَةُ ٱلْحَطَبِ",
+   "kfgqpc_qaloon_v10": "وَامْرَأَتُهُۥ حَمَّالَةُ اُ۬لْحَطَبِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَٱمۡرَأَتُهُۥ حَمَّالَةَ ٱلۡحَطَبِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 111,
+   "ayah": 5,
+   "app_raw": "فِى جِيدِهَا حَ{qq:بْ}{ig:لٌ مِّ}{ig:ن مَّ}سَ{qq:دٍ}",
+   "app_iskan": "فِى جِيدِهَا حَبْلٌ مِّن مَّسَدٍ",
+   "app_silah": "فِى جِيدِهَا حَبْلٌ مِّن مَّسَدٍ",
+   "kfgqpc_qaloon_v10": "فِے جِيدِهَا حَبْلٌ مِّن مَّسَدٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "فِي جِيدِهَا حَبۡلٌ مِّن مَّسَدِۭ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 110,
+   "ayah": 1,
+   "app_raw": "إِذَا جَ{mt:آ}ءَ نَصْرُ ٱللَّهِ وَٱ{qm:لْ}فَتْحُ",
+   "app_iskan": "إِذَا جَآءَ نَصْرُ ٱللَّهِ وَٱلْفَتْحُ",
+   "app_silah": "إِذَا جَآءَ نَصْرُ ٱللَّهِ وَٱلْفَتْحُ",
+   "kfgqpc_qaloon_v10": "إِذَا جَآءَ نَصْرُ اُ۬للَّهِ وَالْفَتْحُ",
+   "kfgqpc_hafs_v18_kufi_numbering": "إِذَا جَآءَ نَصۡرُ ٱللَّهِ وَٱلۡفَتۡحُ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 110,
+   "ayah": 2,
+   "app_raw": "وَرَأَيْتَ ٱ{sh:ل}{gh:نَّ}اسَ يَ{qq:دْ}خُلُونَ فِى دِينِ ٱللَّهِ أَفْوَاجًا",
+   "app_iskan": "وَرَأَيْتَ ٱلنَّاسَ يَدْخُلُونَ فِى دِينِ ٱللَّهِ أَفْوَاجًا",
+   "app_silah": "وَرَأَيْتَ ٱلنَّاسَ يَدْخُلُونَ فِى دِينِ ٱللَّهِ أَفْوَاجًا",
+   "kfgqpc_qaloon_v10": "وَرَأَيْتَ اَ۬لنَّاسَ يَدْخُلُونَ فِے دِينِ اِ۬للَّهِ أَفْوَاجاً",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَرَأَيۡتَ ٱلنَّاسَ يَدۡخُلُونَ فِي دِينِ ٱللَّهِ أَفۡوَاجًا",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 110,
+   "ayah": 3,
+   "app_raw": "فَسَبِّحْ بِحَ{izs:مْ}دِ رَبِّكَ وَٱسْتَغْفِرْهُ إِ{gh:نَّ}هُۥ كَانَ تَوَّابًا",
+   "app_iskan": "فَسَبِّحْ بِحَمْدِ رَبِّكَ وَٱسْتَغْفِرْهُ إِنَّهُۥ كَانَ تَوَّابًا",
+   "app_silah": "فَسَبِّحْ بِحَمْدِ رَبِّكَ وَٱسْتَغْفِرْهُ إِنَّهُۥ كَانَ تَوَّابًا",
+   "kfgqpc_qaloon_v10": "فَسَبِّحْ بِحَمْدِ رَبِّكَ وَاسْتَغْفِرْهُ إِنَّهُۥ كَانَ تَوَّاباً",
+   "kfgqpc_hafs_v18_kufi_numbering": "فَسَبِّحۡ بِحَمۡدِ رَبِّكَ وَٱسۡتَغۡفِرۡهُۚ إِنَّهُۥ كَانَ تَوَّابًا",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 109,
+   "ayah": 1,
+   "app_raw": "قُلْ {mf:يَٰٓ}أَيُّهَا ٱ{qm:لْ}كَٰفِرُ{ar:و}نَ",
+   "app_iskan": "قُلْ يَٰٓأَيُّهَا ٱلْكَٰفِرُونَ",
+   "app_silah": "قُلْ يَٰٓأَيُّهَا ٱلْكَٰفِرُونَ",
+   "kfgqpc_qaloon_v10": "قُلْ يَٰأَيُّهَا اَ۬لْكَٰفِرُونَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "قُلۡ يَٰٓأَيُّهَا ٱلۡكَٰفِرُونَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 109,
+   "ayah": 2,
+   "app_raw": "{mf:لَآ} أَعْبُدُ مَا تَعْبُدُ{ar:و}نَ",
+   "app_iskan": "لَآ أَعْبُدُ مَا تَعْبُدُونَ",
+   "app_silah": "لَآ أَعْبُدُ مَا تَعْبُدُونَ",
+   "kfgqpc_qaloon_v10": "لَا أَعْبُدُ مَا تَعْبُدُونَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "لَآ أَعۡبُدُ مَا تَعۡبُدُونَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 109,
+   "ayah": 3,
+   "app_raw": "وَ{mf:لَآ} أَ{ik:ن}تُ{izs+sl:مْ|مُۥ} عَٰبِدُونَ {mf:مَآ} أَعْبُ{qq:دُ}",
+   "app_iskan": "وَلَآ أَنتُمْ عَٰبِدُونَ مَآ أَعْبُدُ",
+   "app_silah": "وَلَآ أَنتُمُۥ عَٰبِدُونَ مَآ أَعْبُدُ",
+   "kfgqpc_qaloon_v10": "وَلَا أَنتُمْ عَٰبِدُونَ مَا أَعْبُدُ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَلَآ أَنتُمۡ عَٰبِدُونَ مَآ أَعۡبُدُ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 109,
+   "ayah": 4,
+   "app_raw": "وَ{mf:لَآ} أَنَا۠ عَٰبِ{ig:دٌ مَّ}ا عَبَ{mj:دتُّ}مْ",
+   "app_iskan": "وَلَآ أَنَا۠ عَٰبِدٌ مَّا عَبَدتُّمْ",
+   "app_silah": "وَلَآ أَنَا۠ عَٰبِدٌ مَّا عَبَدتُّمْ",
+   "kfgqpc_qaloon_v10": "وَلَا أَنَا عَابِدٌ مَّا عَبَدتُّمْ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَلَآ أَنَا۠ عَابِدٌ مَّا عَبَدتُّمۡ",
+   "diff_skeleton": [
+    {
+     "op": "replace",
+     "app": "عبد",
+     "qaloon": "عابد"
+    }
+   ],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "عَٰبِدٌ",
+     "qaloon": "عَابِدٌ"
+    }
+   ]
+  },
+  {
+   "surah": 109,
+   "ayah": 5,
+   "app_raw": "وَ{mf:لَآ} أَ{ik:ن}تُ{izs+sl:مْ|مُۥ} عَٰبِدُونَ {mf:مَآ} أَعْبُ{qq:دُ}",
+   "app_iskan": "وَلَآ أَنتُمْ عَٰبِدُونَ مَآ أَعْبُدُ",
+   "app_silah": "وَلَآ أَنتُمُۥ عَٰبِدُونَ مَآ أَعْبُدُ",
+   "kfgqpc_qaloon_v10": "وَلَا أَنتُمْ عَٰبِدُونَ مَا أَعْبُدُ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَلَآ أَنتُمۡ عَٰبِدُونَ مَآ أَعۡبُدُ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 109,
+   "ayah": 6,
+   "app_raw": "لَكُ{izs+sl:مْ|مُۥ} دِينُكُ{izs+sl:مْ|مُۥ} وَلِىَ دِ{ar:ي}نِ",
+   "app_iskan": "لَكُمْ دِينُكُمْ وَلِىَ دِينِ",
+   "app_silah": "لَكُمُۥ دِينُكُمُۥ وَلِىَ دِينِ",
+   "kfgqpc_qaloon_v10": "لَكُمْ دِينُكُمْ وَلِيَ دِينِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "لَكُمۡ دِينُكُمۡ وَلِيَ دِينِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 108,
+   "ayah": 1,
+   "app_raw": "إِ{gh:نَّ}{mf:آ} أَعْطَيْنَٰكَ ٱ{qm:لْ}كَوْثَرَ",
+   "app_iskan": "إِنَّآ أَعْطَيْنَٰكَ ٱلْكَوْثَرَ",
+   "app_silah": "إِنَّآ أَعْطَيْنَٰكَ ٱلْكَوْثَرَ",
+   "kfgqpc_qaloon_v10": "إِنَّا أَعْطَيْنَٰكَ اَ۬لْكَوْثَرَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "إِنَّآ أَعۡطَيۡنَٰكَ ٱلۡكَوۡثَرَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 108,
+   "ayah": 2,
+   "app_raw": "فَصَلِّ لِرَبِّكَ وَٱ{iz:نْ}حَرْ",
+   "app_iskan": "فَصَلِّ لِرَبِّكَ وَٱنْحَرْ",
+   "app_silah": "فَصَلِّ لِرَبِّكَ وَٱنْحَرْ",
+   "kfgqpc_qaloon_v10": "فَصَلِّ لِرَبِّكَ وَانْحَرْ",
+   "kfgqpc_hafs_v18_kufi_numbering": "فَصَلِّ لِرَبِّكَ وَٱنۡحَرۡ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 108,
+   "ayah": 3,
+   "app_raw": "إِ{gh:نَّ} شَانِئَكَ هُوَ ٱ{qm:لْ}أَ{qq:بْ}تَرُ",
+   "app_iskan": "إِنَّ شَانِئَكَ هُوَ ٱلْأَبْتَرُ",
+   "app_silah": "إِنَّ شَانِئَكَ هُوَ ٱلْأَبْتَرُ",
+   "kfgqpc_qaloon_v10": "إِنَّ شَانِئَكَ هُوَ اَ۬لْأَبْتَرُ",
+   "kfgqpc_hafs_v18_kufi_numbering": "إِنَّ شَانِئَكَ هُوَ ٱلۡأَبۡتَرُ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 107,
+   "ayah": 1,
+   "app_raw": "أَرَ{ts:ءَ}يْتَ ٱلَّذِى يُكَذِّبُ بِٱ{sh:ل}دِّ{ar:ي}نِ",
+   "app_iskan": "أَرَءَيْتَ ٱلَّذِى يُكَذِّبُ بِٱلدِّينِ",
+   "app_silah": "أَرَءَيْتَ ٱلَّذِى يُكَذِّبُ بِٱلدِّينِ",
+   "kfgqpc_qaloon_v10": "أَرَٰ۬يْتَ اَ۬لذِے يُكَذِّبُ بِالدِّينِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "أَرَءَيۡتَ ٱلَّذِي يُكَذِّبُ بِٱلدِّينِ",
+   "diff_skeleton": [
+    {
+     "op": "replace",
+     "app": "ارءىت",
+     "qaloon": "ارىت"
+    }
+   ],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "أَرَءَىْتَ الَّذِى",
+     "qaloon": "أَرَٰ۬ىْتَ الذِى"
+    }
+   ]
+  },
+  {
+   "surah": 107,
+   "ayah": 2,
+   "app_raw": "فَذَٰلِكَ ٱلَّذِى يَدُعُّ ٱ{qm:لْ}يَتِ{ar:ي}مَ",
+   "app_iskan": "فَذَٰلِكَ ٱلَّذِى يَدُعُّ ٱلْيَتِيمَ",
+   "app_silah": "فَذَٰلِكَ ٱلَّذِى يَدُعُّ ٱلْيَتِيمَ",
+   "kfgqpc_qaloon_v10": "فَذَٰلِكَ اَ۬لذِے يَدُعُّ اُ۬لْيَتِيمَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "فَذَٰلِكَ ٱلَّذِي يَدُعُّ ٱلۡيَتِيمَ",
+   "diff_skeleton": [],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "الَّذِى",
+     "qaloon": "الذِى"
+    }
+   ]
+  },
+  {
+   "surah": 107,
+   "ayah": 3,
+   "app_raw": "وَلَا يَحُضُّ عَلَىٰ طَعَامِ ٱ{qm:لْ}مِسْكِ{ar:ي}نِ",
+   "app_iskan": "وَلَا يَحُضُّ عَلَىٰ طَعَامِ ٱلْمِسْكِينِ",
+   "app_silah": "وَلَا يَحُضُّ عَلَىٰ طَعَامِ ٱلْمِسْكِينِ",
+   "kfgqpc_qaloon_v10": "وَلَا يَحُضُّ عَلَىٰ طَعَامِ اِ۬لْمِسْكِينِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَلَا يَحُضُّ عَلَىٰ طَعَامِ ٱلۡمِسۡكِينِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 107,
+   "ayah": 4,
+   "app_raw": "فَوَيْ{in:لٌ لِّ}لْمُصَلِّ{ar:ي}نَ",
+   "app_iskan": "فَوَيْلٌ لِّلْمُصَلِّينَ",
+   "app_silah": "فَوَيْلٌ لِّلْمُصَلِّينَ",
+   "kfgqpc_qaloon_v10": "فَوَيْلٌ لِّلْمُصَلِّينَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "فَوَيۡلٌ لِّلۡمُصَلِّينَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 107,
+   "ayah": 5,
+   "app_raw": "ٱلَّذِينَ هُ{izs+sl:مْ|مُۥ} عَ{ik:ن} صَلَاتِهِ{izs+sl:مْ|مُۥ} سَاهُ{ar:و}نَ",
+   "app_iskan": "ٱلَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ",
+   "app_silah": "ٱلَّذِينَ هُمُۥ عَن صَلَاتِهِمُۥ سَاهُونَ",
+   "kfgqpc_qaloon_v10": "اَ۬لذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "ٱلَّذِينَ هُمۡ عَن صَلَاتِهِمۡ سَاهُونَ",
+   "diff_skeleton": [],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "الَّذِىنَ",
+     "qaloon": "الذِىنَ"
+    }
+   ]
+  },
+  {
+   "surah": 107,
+   "ayah": 6,
+   "app_raw": "ٱلَّذِينَ هُ{izs+sl:مْ|مُۥ} يُرَ{mt:آ}ءُونَ وَيَ{izs:مْ}نَعُونَ ٱ{qm:لْ}مَاعُ{ar:و}نَ",
+   "app_iskan": "ٱلَّذِينَ هُمْ يُرَآءُونَ وَيَمْنَعُونَ ٱلْمَاعُونَ",
+   "app_silah": "ٱلَّذِينَ هُمُۥ يُرَآءُونَ وَيَمْنَعُونَ ٱلْمَاعُونَ",
+   "kfgqpc_qaloon_v10": "اَ۬لذِينَ هُمْ يُرَآءُونَ وَيَمْنَعُونَ اَ۬لْمَاعُونَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "ٱلَّذِينَ هُمۡ يُرَآءُونَ",
+   "diff_skeleton": [],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "الَّذِىنَ",
+     "qaloon": "الذِىنَ"
+    }
+   ]
+  },
+  {
+   "surah": 106,
+   "ayah": 1,
+   "app_raw": "لِإِيلَٰفِ قُرَ{ln:يْ}شٍ",
+   "app_iskan": "لِإِيلَٰفِ قُرَيْشٍ",
+   "app_silah": "لِإِيلَٰفِ قُرَيْشٍ",
+   "kfgqpc_qaloon_v10": "لِإِيلَٰفِ قُرَيْشٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "لِإِيلَٰفِ قُرَيۡشٍ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 106,
+   "ayah": 2,
+   "app_raw": "إِيلَٰفِهِ{izs+sl:مْ|مُۥ} رِحْلَةَ ٱ{sh:ل}شِّتَ{mt:آ}ءِ وَٱ{sh:ل}صَّ{ln:يْ}فِ",
+   "app_iskan": "إِيلَٰفِهِمْ رِحْلَةَ ٱلشِّتَآءِ وَٱلصَّيْفِ",
+   "app_silah": "إِيلَٰفِهِمُۥ رِحْلَةَ ٱلشِّتَآءِ وَٱلصَّيْفِ",
+   "kfgqpc_qaloon_v10": "إِيلَٰفِهِمْ رِحْلَةَ اَ۬لشِّتَآءِ وَالصَّيْفِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "إِۦلَٰفِهِمۡ رِحۡلَةَ ٱلشِّتَآءِ وَٱلصَّيۡفِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 106,
+   "ayah": 3,
+   "app_raw": "فَلْيَعْبُدُوا رَبَّ هَٰذَا ٱ{qm:لْ}بَ{ln:يْ}تِ",
+   "app_iskan": "فَلْيَعْبُدُوا رَبَّ هَٰذَا ٱلْبَيْتِ",
+   "app_silah": "فَلْيَعْبُدُوا رَبَّ هَٰذَا ٱلْبَيْتِ",
+   "kfgqpc_qaloon_v10": "فَلْيَعْبُدُواْ رَبَّ هَٰذَا اَ۬لْبَيْتِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "فَلۡيَعۡبُدُواْ رَبَّ هَٰذَا ٱلۡبَيۡتِ",
+   "diff_skeleton": [],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "فَلْىَعْبُدُوا",
+     "qaloon": "فَلْىَعْبُدُواْ"
+    }
+   ]
+  },
+  {
+   "surah": 106,
+   "ayah": 4,
+   "app_raw": "ٱلَّذِ{mf:ىٓ} أَ{qq:طْ}عَمَهُ{igs+sl:م مِّ|مُۥ مِ}{ik:ن} جُ{ar:و}عٍ",
+   "app_iskan": "ٱلَّذِىٓ أَطْعَمَهُم مِّن جُوعٍ",
+   "app_silah": "ٱلَّذِىٓ أَطْعَمَهُمُۥ مِن جُوعٍ",
+   "kfgqpc_qaloon_v10": "اِ۬لذِے أَطْعَمَهُم مِّن جُوعٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "ٱلَّذِيٓ أَطۡعَمَهُم مِّن جُوعٍ وَءَامَنَهُم مِّنۡ خَوۡفِۭ",
+   "diff_skeleton": [],
+   "diff_diacritics": [
+    {
+     "op": "replace",
+     "app": "الَّذِى",
+     "qaloon": "الذِى"
+    }
+   ]
+  },
+  {
+   "surah": 106,
+   "ayah": 5,
+   "app_raw": "وَءَامَنَهُ{igs+sl:م مِّ|مُۥ مِ}{iz:نْ} خَ{ln:وْ}فٍ",
+   "app_iskan": "وَءَامَنَهُم مِّنْ خَوْفٍ",
+   "app_silah": "وَءَامَنَهُمُۥ مِنْ خَوْفٍ",
+   "kfgqpc_qaloon_v10": "وَءَامَنَهُم مِّنْ خَوْفٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 105,
+   "ayah": 1,
+   "app_raw": "أَلَ{izs:مْ} تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱ{qm:لْ}فِ{ar:ي}لِ",
+   "app_iskan": "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱلْفِيلِ",
+   "app_silah": "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱلْفِيلِ",
+   "kfgqpc_qaloon_v10": "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ اِ۬لْفِيلِ",
+   "kfgqpc_hafs_v18_kufi_numbering": "أَلَمۡ تَرَ كَيۡفَ فَعَلَ رَبُّكَ بِأَصۡحَٰبِ ٱلۡفِيلِ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 105,
+   "ayah": 2,
+   "app_raw": "أَلَ{izs:مْ} يَ{qq:جْ}عَلْ كَيْدَهُ{izs+sl:مْ|مُۥ} فِى تَضْلِ{ar:ي}لٍ",
+   "app_iskan": "أَلَمْ يَجْعَلْ كَيْدَهُمْ فِى تَضْلِيلٍ",
+   "app_silah": "أَلَمْ يَجْعَلْ كَيْدَهُمُۥ فِى تَضْلِيلٍ",
+   "kfgqpc_qaloon_v10": "أَلَمْ يَجْعَلْ كَيْدَهُمْ فِے تَضْلِيلٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "أَلَمۡ يَجۡعَلۡ كَيۡدَهُمۡ فِي تَضۡلِيلٍ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 105,
+   "ayah": 3,
+   "app_raw": "وَأَرْسَلَ عَلَيْهِ{izs+sl:مْ|مُۥ} طَيْ{iz:رًا} أَبَابِ{ar:ي}لَ",
+   "app_iskan": "وَأَرْسَلَ عَلَيْهِمْ طَيْرًا أَبَابِيلَ",
+   "app_silah": "وَأَرْسَلَ عَلَيْهِمُۥ طَيْرًا أَبَابِيلَ",
+   "kfgqpc_qaloon_v10": "وَأَرْسَلَ عَلَيْهِمْ طَيْراً أَبَابِيلَ",
+   "kfgqpc_hafs_v18_kufi_numbering": "وَأَرۡسَلَ عَلَيۡهِمۡ طَيۡرًا أَبَابِيلَ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 105,
+   "ayah": 4,
+   "app_raw": "تَرْمِيهِ{iks+sl:م|مُۥ} بِحِجَارَ{ig:ةٍ مِّ}{ik:ن} سِجِّ{ar:ي}لٍ",
+   "app_iskan": "تَرْمِيهِم بِحِجَارَةٍ مِّن سِجِّيلٍ",
+   "app_silah": "تَرْمِيهِمُۥ بِحِجَارَةٍ مِّن سِجِّيلٍ",
+   "kfgqpc_qaloon_v10": "تَرْمِيهِم بِحِجَارَةٍ مِّن سِجِّيلٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "تَرۡمِيهِم بِحِجَارَةٍ مِّن سِجِّيلٍ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  },
+  {
+   "surah": 105,
+   "ayah": 5,
+   "app_raw": "فَجَعَلَهُ{izs+sl:مْ|مُۥ} كَعَصْ{ig:فٍ مَّ}أْكُ{ar:و}لٍ",
+   "app_iskan": "فَجَعَلَهُمْ كَعَصْفٍ مَّأْكُولٍ",
+   "app_silah": "فَجَعَلَهُمُۥ كَعَصْفٍ مَّأْكُولٍ",
+   "kfgqpc_qaloon_v10": "فَجَعَلَهُمْ كَعَصْفٍ مَّأْكُولٍ",
+   "kfgqpc_hafs_v18_kufi_numbering": "فَجَعَلَهُمۡ كَعَصۡفٍ مَّأۡكُولِۭ",
+   "diff_skeleton": [],
+   "diff_diacritics": []
+  }
+ ]
+}

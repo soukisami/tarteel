@@ -57,7 +57,7 @@ try:
 
     # الهاتف: شريط سفلي، تبويبات السورة، لا تمرير جانبي
     size(390, 844); time.sleep(.3)
-    for h in ('#/', '#/surah/113', '#/rules', '#/notes', '#/boards', '#/circle', '#/board/113'):
+    for h in ('#/', '#/surah/113', '#/rules', '#/notes', '#/boards', '#/circle', '#/sources', '#/board/113'):
         go(h, .8)
         w = ev("document.documentElement.scrollWidth")
         if w > 391: check(f'no sideways scroll on {h}', False, w)
@@ -116,6 +116,13 @@ try:
     ev("(()=>{const i=document.querySelector('#noteQ');i.value='';i.dispatchEvent(new Event('input'))})()"); time.sleep(.5)
     ev("(()=>{const s=document.querySelector('#noteS');s.value='112';s.dispatchEvent(new Event('change'))})()"); time.sleep(.3)
     check('surah filter shows only that surah', ev("document.querySelectorAll('#notesList .note').length") == 1 and 'الإخلاص' in txt('#notesList'))
+    # صفحة المصادر
+    check('footer links to the sources page', ev("!!document.querySelector('.site-foot a[href=\"#/sources\"]')"))
+    ev("location.hash='#/sources?s=data'"); time.sleep(.8)
+    check('sources page has all sections', ev("document.querySelectorAll('.src-sec').length") == 7 and 'مجمع الملك فهد' in txt('#src-text') and 'الطرابلسي' in txt('#src-audio'))
+    check('sources page scrolls to the asked section', ev("Math.abs(document.querySelector('#src-data').getBoundingClientRect().top)<80"))
+    ev("location.hash='#/notes'"); time.sleep(.8)
+    check('notes backup links to sources', ev("!!document.querySelector('.backup a[href=\"#/sources?s=data\"]')"))
     errs = ev('__errs')
     check('no JS errors', not errs, errs)
 finally:
