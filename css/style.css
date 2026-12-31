@@ -1039,3 +1039,14 @@ body.wide .site-foot { display: none; }
 .cm-note { font-size: 12px; margin: 0; }
 .seg .m-short { display: none; }
 @media (max-width: 600px) { .toolbar .seg .m-long { display: none; } .toolbar .seg .m-short { display: inline; } .toolbar .seg button { white-space: nowrap; padding: 4px 10px; } }
+
+/* ── اختيار السبورة: خاصة أو الحلقة ── */
+.bd-space { display: inline-flex; align-items: center; }
+.bd-space select { font: inherit; font-size: 13px; font-weight: 700; color: var(--primary); background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; max-width: 220px; }
+.top-slot #bdSpaceSlot { flex: none; }
+.boards-head .bd-space { margin-top: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.top-slot .bd-space select { max-width: 130px; }
+@media (max-width: 700px) { .top-slot .bd-space select { max-width: 76px; font-size: 12px; padding: 3px 4px; } .top-slot:has(.bd-space) .bd-net .short { display: none; } }
+.link-danger { background: none; border: 0; padding: 0; margin-top: 14px; color: #b91c1c; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.top-slot:has(.bd-space) .ts-pre { display: none; }

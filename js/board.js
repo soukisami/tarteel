@@ -144,7 +144,26 @@
    * لمن سجّل الدخول: عناصر السبورة ونسخها وتسجيلاتها تُحفظ أيضًا في الحساب، فتظهر على أي جهاز
    * وعند الطرف الآخر ولو لم يكونا متصلين معًا. الدمج في الخادم لكل عنصر: الأحدث يغلب. */
   const CL = { ctx: null, n: null, dirty: new Set(), t: 0, ch: null };
-  const cloud = () => { const A = window.ACCOUNT; return A && A.cloud ? A.cloud().catch(() => null) : Promise.resolve(null); };
+  // السبورة المختارة: «الحلقة» أو «خاصة» (B.sp). صاحبها في الحساب owner، ونوعها space (٠ للحلقة، أو رقم الربط)
+  const cloud = async (sp = B.sp) => {
+    const A = window.ACCOUNT; if (!A || !A.cloud || !sp || !sp.owner) return null;
+    const c = await A.cloud().catch(() => null); if (!c) return null;
+    return { sb: c.sb, uid: c.uid, owner: sp.owner, space: sp.space || 0, pre: sp.space ? `${sp.owner}/p${sp.space}` : sp.owner };
+  };
+  const localSpace = () => ({ key: 'c', space: 0, owner: null, code: T.boardCode(), label: '', short: '' });
+  // يختار السبورة: من الرابط (?sp=)، ثم آخر اختيار، ثم الخاصة إن كان الربط واحدًا، ثم الحلقة
+  async function pickSpace(key) {
+    const A = window.ACCOUNT, opts = A && A.spaces ? await A.spaces().catch(() => []) : [];
+    B.spaces = opts;
+    if (!opts.length) return localSpace();
+    const want = key || T.state.settings.boardSpace;
+    return opts.find(o => o.key === want) || (opts.filter(o => o.space).length === 1 ? opts.find(o => o.space) : opts.find(o => !o.space)) || opts[0];
+  }
+  function spaceSelect(cur, id, short) {
+    if (!B.spaces || B.spaces.length < 2) return '';
+    return `<label class="bd-space" title="${esc(cur.label)} — اختر السبورة: الخاصة بينكما، أو سبورة الحلقة التي يراها كل الطلاب"><span class="sr">السبورة</span>
+      <select id="${id}">${B.spaces.map(o => `<option value="${o.key}" ${o.key === cur.key ? 'selected' : ''}>${esc(short ? o.short || o.label : o.label)}</option>`).join('')}</select></label>`;
+  }
   const baseMime = m => String(m || 'audio/webm').split(';')[0];
   async function pageAll(q) {         // PostgREST يعيد ١٠٠٠ صف في كل طلب
     const out = [];
@@ -158,7 +177,7 @@
     const items = ids.map(id => B.items.get(id)).filter(Boolean).map(clone);
     for (let i = 0; i < items.length; i += 200) {
       const part = items.slice(i, i + 200);
-      const { error } = await c.sb.rpc('board_push', { owner: c.owner, n, items: part });
+      const { error } = await c.sb.rpc('board_push', { owner: c.owner, n, items: part, sp: c.space });
       if (error) { if (CL.n === n) { part.forEach(it => CL.dirty.add(it.id)); CL.t = setTimeout(cloudFlush, 15000); } return; }
     }
   }
@@ -166,7 +185,7 @@
     const c = await cloud(); if (!c || B.n !== n || !B.active) return;
     CL.ctx = c; CL.n = n; CL.dirty.clear();
     let rows;
-    try { rows = await pageAll(() => c.sb.from('board_items').select('data').eq('owner_id', c.owner).eq('surah', n).order('id')); }
+    try { rows = await pageAll(() => c.sb.from('board_items').select('data').eq('owner_id', c.owner).eq('space', c.space).eq('surah', n).order('id')); }
     catch (e) { return; }
     if (B.n !== n || !B.active) return;
     const remote = new Map(rows.map(r => [r.data.id, r.data]));
@@ -178,7 +197,7 @@
     // احتياط إن تعذّر الاتصال المباشر: تغييرات الطرف الآخر تصل عبر الحساب أيضًا
     CL.ch = c.sb.channel('board-' + c.owner + '-' + n + '-' + uid())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'board_items', filter: 'owner_id=eq.' + c.owner }, ({ new: r }) => {
-        if (!r || r.surah !== n || B.n !== n || !r.data) return;
+        if (!r || r.surah !== n || +r.space !== c.space || B.n !== n || !r.data) return;
         if (apply(r.data, { remote: true, quiet: true })) { persist(); B.dirty = true; if (r.data.t === 'voice') fetchMissingAudio(); }
       }).subscribe();
   }
@@ -189,9 +208,9 @@
   }
   async function audioUp(aid) {
     const c = await cloud(); if (!c) return;
-    const rec = await dbGet('audio', aid).catch(() => null); if (!rec || rec.up === c.owner) return;
-    const { error } = await c.sb.storage.from('board-audio').upload(`${c.owner}/${aid}`, new Blob([rec.buf], { type: baseMime(rec.mime) }), { contentType: baseMime(rec.mime), upsert: false });
-    if (!error || /exist|duplicate|409/i.test(error.message + (error.statusCode || ''))) dbPut('audio', aid, { ...rec, up: c.owner }).catch(() => {});
+    const rec = await dbGet('audio', aid).catch(() => null); if (!rec || rec.up === c.pre) return;
+    const { error } = await c.sb.storage.from('board-audio').upload(`${c.pre}/${aid}`, new Blob([rec.buf], { type: baseMime(rec.mime) }), { contentType: baseMime(rec.mime), upsert: false });
+    if (!error || /exist|duplicate|409/i.test(error.message + (error.statusCode || ''))) dbPut('audio', aid, { ...rec, up: c.pre }).catch(() => {});
   }
   async function uploadMissingAudio(n) {
     for (const it of live()) if (it.t === 'voice' && B.n === n) await audioUp(it.aid);
@@ -200,43 +219,45 @@
   async function audioGet(aid) {
     const rec = await dbGet('audio', aid).catch(() => null); if (rec) return rec;
     const c = await cloud(); if (!c) return null;
-    const { data, error } = await c.sb.storage.from('board-audio').download(`${c.owner}/${aid}`);
+    let { data, error } = await c.sb.storage.from('board-audio').download(`${c.pre}/${aid}`);
+    // ما سُجّل قبل فصل السبورة الخاصة محفوظ في مجلد الحلقة
+    if ((error || !data) && c.space) ({ data, error } = await c.sb.storage.from('board-audio').download(`${c.owner}/${aid}`));
     if (error || !data) return null;
-    const got = { mime: data.type || 'audio/webm', buf: await data.arrayBuffer(), up: c.owner };
+    const got = { mime: data.type || 'audio/webm', buf: await data.arrayBuffer(), up: c.pre };
     dbPut('audio', aid, got).catch(() => {});
     return got;
   }
   /* النسخ المحفوظة في الحساب */
-  const snapRow = (c, s) => ({ owner_id: c.owner, id: s.id, surah: s.n, name: (s.name || '').slice(0, 80), auto: !!s.auto, by_name: (s.by || '').slice(0, 40), count: s.items.length, items: s.items, at: new Date(s.at).toISOString() });
+  const snapRow = (c, s) => ({ owner_id: c.owner, space: c.space, id: s.id, surah: s.n, name: (s.name || '').slice(0, 80), auto: !!s.auto, by_name: (s.by || '').slice(0, 40), count: s.items.length, items: s.items, at: new Date(s.at).toISOString() });
   async function snapUp(s) {
     const c = await cloud(); if (!c || !s || !s.items) return;
     const { error } = await c.sb.from('board_snaps').upsert(snapRow(c, s));
-    if (!error) dbPut('snaps', s.id, { ...s, up: c.owner }).catch(() => {});
+    if (!error) dbPut('snaps', s.id, { ...s, code: B.code, up: c.pre }).catch(() => {});
   }
   async function snapDel(id) {
     await dbDel('snaps', id).catch(() => {});
-    const c = await cloud(); if (c) await c.sb.from('board_snaps').delete().eq('owner_id', c.owner).eq('id', id);
+    const c = await cloud(); if (c) await c.sb.from('board_snaps').delete().eq('owner_id', c.owner).eq('space', c.space).eq('id', id);
   }
   async function snapGet(id) {
     const s = await dbGet('snaps', id).catch(() => null); if (s) return s;
     const c = await cloud(); if (!c) return null;
-    const { data } = await c.sb.from('board_snaps').select('*').eq('owner_id', c.owner).eq('id', id).maybeSingle();
+    const { data } = await c.sb.from('board_snaps').select('*').eq('owner_id', c.owner).eq('space', c.space).eq('id', id).maybeSingle();
     if (!data) return null;
-    const got = { id: data.id, n: data.surah, code: T.boardCode(), name: data.name, auto: data.auto, by: data.by_name, at: Date.parse(data.at), items: data.items, up: c.owner };
+    const got = { id: data.id, n: data.surah, code: B.code, name: data.name, auto: data.auto, by: data.by_name, at: Date.parse(data.at), items: data.items, up: c.pre };
     dbPut('snaps', got.id, got).catch(() => {});
     return got;
   }
   // كل النسخ: ما على الجهاز + ما في الحساب. يُرفع ما لم يُرفع، ويُحذف من الجهاز ما حُذف من الحساب
   async function allSnaps(n) {
-    const code = T.boardCode();   // نسخ الحلقة الحالية فقط (والقديمة بلا رمز)
-    const local = ((await dbAll('snaps').catch(() => [])) || []).filter(x => (n == null || x.n === n) && (!x.code || x.code === code));
+    const code = B.code, adopt = B.sp && B.sp.adopt;   // نسخ هذه السبورة فقط (والقديمة بلا رمز، ونسخ الحلقة إن كانت السبورة الخاصة وريثتها)
+    const local = ((await dbAll('snaps').catch(() => [])) || []).filter(x => (n == null || x.n === n) && (!x.code || x.code === code || (adopt && x.code === adopt)));
     const c = await cloud(); if (!c) return local;
-    const q = () => { const b = c.sb.from('board_snaps').select('id,surah,name,auto,by_name,count,at').eq('owner_id', c.owner); return (n != null ? b.eq('surah', n) : b).order('id'); };
+    const q = () => { const b = c.sb.from('board_snaps').select('id,surah,name,auto,by_name,count,at').eq('owner_id', c.owner).eq('space', c.space); return (n != null ? b.eq('surah', n) : b).order('id'); };
     let rows; try { rows = await pageAll(q); } catch (e) { return local; }
     const ids = new Set(rows.map(r => r.id)), out = new Map();
     for (const x of local) {
-      if (x.up === c.owner && !ids.has(x.id)) { dbDel('snaps', x.id).catch(() => {}); continue; }
-      if (x.up !== c.owner) snapUp(x);
+      if (x.up === c.pre && !ids.has(x.id)) { dbDel('snaps', x.id).catch(() => {}); continue; }
+      if (x.up !== c.pre) snapUp(x);
       out.set(x.id, x);
     }
     rows.forEach(r => { if (!out.has(r.id)) out.set(r.id, { id: r.id, n: r.surah, name: r.name, auto: r.auto, by: r.by_name, at: Date.parse(r.at), count: r.count, cloud: true }); });
@@ -466,7 +487,7 @@
   function peerUI() {
     const inv = $('#bdInvite'); if (!inv || !B.active) return;
     const A = window.ACCOUNT, alone = NET.host && !NET.conns.size;
-    const p = alone && A && A.presence ? A.presence().find(x => x.board !== B.n) : null;
+    const p = alone && A && A.presence ? A.presence().find(x => (!B.sp || !B.sp.with || x.uid === B.sp.with) && (x.board !== B.n || x.sp !== B.sp.key)) : null;
     inv.dataset.live = p ? p.uid : '';
     inv.innerHTML = p ? `ادعُ <span class="inv-name">${esc(p.name)}</span>` : 'دعوة';
     inv.title = p ? `${p.name} متصل الآن — أرسل له دعوة فورية إلى هذه السبورة` : 'انسخ رابطًا يرسَل إلى الطرف الآخر ليدخل إلى هذه السبورة';
@@ -481,7 +502,7 @@
     if (!window.Peer) { status('off', 'المشاركة غير متاحة — السبورة محفوظة ' + where()); return; }
     if (!crypto.subtle) { status('off', 'المشاركة تحتاج https'); return; }
     NET.alive = true;
-    NET.room = 'tarteel-' + [...(await T.sha(`tarteel-board|${T.boardCode()}|${n}`)).slice(0, 12)].map(hex).join('');
+    NET.room = 'tarteel-' + [...(await T.sha(`tarteel-board|${B.code}|${n}`)).slice(0, 12)].map(hex).join('');
     if (!NET.alive || B.n !== n) return;
     tryHost(n);
   }
@@ -612,6 +633,7 @@
     return `
       <a class="ts-back" href="#/surah/${s.n}" title="العودة إلى صفحة سورة ${esc(s.name)}">→</a>
       <h1 class="ts-title" title="سبورة سورة ${esc(s.name)}"><span class="ts-pre">سبورة سورة </span>${esc(s.name)}</h1>
+      <span id="bdSpaceSlot"></span>
       <div class="bd-net wait" id="bdNet" title=""><i></i><span class="long">جارٍ الاتصال…</span><span class="short">اتصال…</span></div>
       <div class="ts-actions">
         <button class="btn small" id="bdSnaps" title="احفظ نسخة من السبورة أو راجع النسخ السابقة (Ctrl+S)">${ico(I.snaps)}<span>النسخ</span></button>
@@ -730,6 +752,7 @@
     $('#bdInvite').onclick = e => {
       const to = e.currentTarget.dataset.live, p = to && window.ACCOUNT.presence().find(x => x.uid === to);
       if (p && window.ACCOUNT.invite(s.n, to)) T.toast(`أُرسلت الدعوة إلى ${p.name}`, 3000);
+      else if (B.sp && B.sp.space) T.copyText(`${location.href.split('#')[0]}#/board/${s.n}?sp=${B.sp.key}`, 'نُسخ رابط هذه السبورة الخاصة — يفتحه الطرف الآخر من حسابه');
       else T.copyText(T.inviteLink(s.n), 'نُسخ رابط الدعوة — أرسله إلى الطرف الآخر ليدخل إلى هذه السبورة');
     };
     $('#bdMe').onclick = async () => {
@@ -867,8 +890,14 @@
     $('#topSlot').innerHTML = topHTML(s);
     bindPage(s);
     await document.fonts.ready;
-    B.code = T.boardCode();
+    const sp = await pickSpace(q.sp);
+    if (B.n !== s.n || !B.active) return;
+    B.sp = sp; B.code = sp.code;
+    const slot = $('#bdSpaceSlot'); if (slot) { slot.innerHTML = spaceSelect(sp, 'bdSpace', true); const sel = $('#bdSpace'); if (sel) sel.onchange = () => { T.state.settings.boardSpace = sel.value; T.save(); location.hash = `#/board/${s.n}?sp=${sel.value}`; }; }
+    if (q.sp && sp.key === q.sp && T.state.settings.boardSpace !== sp.key) { T.state.settings.boardSpace = sp.key; T.save(); }
     let saved = await dbGet('boards', kb(s.n)).catch(() => null);
+    // السبورة الخاصة الأولى ترث ما كان على سبورة الحلقة حين كان الربط واحدًا (قبل الفصل)
+    if (!saved && sp.adopt) { const old = await dbGet('boards', kb(s.n, sp.adopt)).catch(() => null); if (old) { saved = old; await dbPut('boards', kb(s.n), old).catch(() => {}); dbDel('boards', kb(s.n, sp.adopt)).catch(() => {}); } }
     // ما حُفظ قبل الفصل بين الحلقات (برقم السورة وحده) تتبنّاه أول حلقة تفتحه، ثم يُحذف
     if (!saved) { saved = await dbGet('boards', s.n).catch(() => null); if (saved) { await dbPut('boards', kb(s.n), saved).catch(() => {}); dbDel('boards', s.n).catch(() => {}); } }
     if (B.n !== s.n || !B.active) return;
@@ -885,10 +914,13 @@
   /* ── صفحة «السبورات»: كل السبورات ونسخها المحفوظة ── */
   async function renderBoards(app) {
     app.innerHTML = '<div class="boards-page"><p class="muted">جارٍ التحميل…</p></div>';
+    const sp = await pickSpace(); B.sp = sp; B.code = sp.code;
+    if (!location.hash.startsWith('#/boards')) return;
+    const spq = B.spaces && B.spaces.length > 1 ? '?sp=' + sp.key : '', spq2 = spq ? '&sp=' + sp.key : '';
     const [snaps, lives, inCloud] = await Promise.all([
       allSnaps(),
-      Promise.all(SURAHS_LIST().map(x => dbGet('boards', kb(x.n, T.boardCode())).then(v => v || dbGet('boards', x.n)).then(v => [x.n, (v || []).filter(it => !it.del).length]).catch(() => [x.n, 0]))),
-      cloud().then(c => c ? pageAll(() => c.sb.from('board_items').select('surah').eq('owner_id', c.owner).eq('del', false).order('surah').order('id')) : []).catch(() => []),
+      Promise.all(SURAHS_LIST().map(x => dbGet('boards', kb(x.n, sp.code)).then(v => v || (sp.adopt ? dbGet('boards', kb(x.n, sp.adopt)) : null)).then(v => v || dbGet('boards', x.n)).then(v => [x.n, (v || []).filter(it => !it.del).length]).catch(() => [x.n, 0]))),
+      cloud(sp).then(c => c ? pageAll(() => c.sb.from('board_items').select('surah').eq('owner_id', c.owner).eq('space', c.space).eq('del', false).order('surah').order('id')) : []).catch(() => []),
     ]);
     if (!location.hash.startsWith('#/boards')) return;
     const liveCount = Object.fromEntries(lives), cc = {};
@@ -897,15 +929,16 @@
     const by = {}; (snaps || []).forEach(x => (by[x.n] ||= []).push(x));
     const used = SURAHS_LIST().filter(x => liveCount[x.n] || by[x.n]);
     const total = (snaps || []).length;
-    const row = x => `<li><a class="snap-main" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}" title="افتح النسخة للمراجعة">
+    const row = x => `<li><a class="snap-main" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}${spq2}" title="افتح النسخة للمراجعة">
         <b>${esc(x.name)}</b>${x.auto ? '<em>تلقائية</em>' : ''}<small>${fmtDate(x.at, true)} · ${nItems(cnt(x))}${x.by ? ' · ' + esc(x.by) : ''}</small></a>
-        <a class="btn small primary" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}">راجِع</a>
+        <a class="btn small primary" href="#/board/${x.n}?snap=${encodeURIComponent(x.id)}${spq2}">راجِع</a>
         <button class="btn small" data-rm="${esc(x.id)}" title="حذف النسخة">حذف</button></li>`;
     app.innerHTML = `
       <div class="boards-page">
         <div class="boards-head">
           <h1>السبورات</h1>
           <p class="muted">سبورة لكل سورة، ونسخة محفوظة لكل لقاء — للمراجعة متى شئت.${total ? ` لديك ${nCopies(total)}.` : ''}</p>
+          ${spaceSelect(sp, 'bdsSpace')}
         </div>
         ${used.length ? used.map(x => {
           const list = (by[x.n] || []).sort((a, b) => b.at - a.at);
@@ -913,12 +946,13 @@
             <div class="boards-card-head">
               <h2>سورة ${esc(x.name)}</h2>
               <span class="muted">${liveCount[x.n] ? `على السبورة الآن ${nItems(liveCount[x.n])}` : 'السبورة فارغة الآن'}</span>
-              <a class="btn small primary" href="#/board/${x.n}">افتح السبورة</a>
+              <a class="btn small primary" href="#/board/${x.n}${spq}">افتح السبورة</a>
             </div>
             ${list.length ? `<ul class="snaps">${list.map(row).join('')}</ul>` : '<p class="muted">لا نسخ محفوظة لهذه السورة بعد.</p>'}
           </section>`;
         }).join('') : `<div class="card boards-empty"><h2>لا سبورات بعد</h2><p class="muted">افتح أي سورة ثم اضغط «السبورة» لتبدأ. تُحفظ تلقائيًا نسخة لكل يوم تستعملها فيه.</p><a class="btn primary" href="#/surah/${SURAHS_LIST()[0].n}">ابدأ بسورة ${esc(SURAHS_LIST()[0].name)}</a></div>`}
       </div>`;
+    { const sel = $('#bdsSpace', app); if (sel) sel.onchange = () => { T.state.settings.boardSpace = sel.value; T.save(); renderBoards(app); }; }
     $$('[data-rm]', app).forEach(b => b.onclick = async () => {
       if (!await T.dialogBox({ title: 'حذف النسخة؟', body: '<p>لن تستطيع مراجعتها بعد الحذف.</p>', ok: 'احذف', danger: true })) return;
       await snapDel(b.dataset.rm); renderBoards(app); toast('حُذفت النسخة');
@@ -937,5 +971,5 @@
   }
   // إغلاق التبويب أو إخفاؤه: نحفظ السبورة ونسخة اليوم
   addEventListener('visibilitychange', () => { if (document.hidden && B.active) { dbPut('boards', kb(B.n), [...B.items.values()]).catch(() => {}); autoSnap(); cloudFlush(); } });
-  window.BOARD = { open, leave, renderBoards, queueAyah: (n, ai) => { queued = { n: +n, ai }; } };
+  window.BOARD = { open, leave, renderBoards, spaceKey: () => (B.active && B.sp && B.spaces && B.spaces.length ? B.sp.key : null), queueAyah: (n, ai) => { queued = { n: +n, ai }; } };
 })();
