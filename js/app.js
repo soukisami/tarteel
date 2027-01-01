@@ -33,6 +33,8 @@
   const statusName = { new: 'لم تبدأ', learning: 'قيد التعلّم', done: 'أُتقنت' };
 
   /* ───────────── تحليل نص الآية ───────────── */
+  // الكلمة القرآنية المشكولة بين «» في الشرح تُعرض بخط المصحف: خط الواجهة لا يرسم علامات ضبط قالون
+  const qz = t => t.replace(/«([^»]*[\u064B-\u0652\u0670][^»]*)»/g, '«<span class="qz">$1</span>»');
   const TAG = /\{([a-z+]+):([^}|]*)(?:\|([^}]*))?\}/g;
   function parseAyah(src) {
     const segs = []; let last = 0, m;
@@ -196,8 +198,8 @@
         return wrap(stage, '', '');
       case 'sunmoon':
         return `<div class="visual" data-rule="${id}" style="--c:${r.color}"><div class="sm-wrap">
-          <div class="sm-box sun play ${a.sun ? 'act' : ''}">${SUN}<div class="bigword">ٱ<span class="lam">ل</span>شَّمْسُ</div><small>شمسية: اللام لا تُنطق</small></div>
-          <div class="sm-box moon play ${!a.sun ? 'act' : ''}" style="--c:${RULES.qm.color}">${MOON}<div class="bigword">ٱ<span class="lam">لْ</span>قَمَرُ</div><small>قمرية: اللام واضحة</small></div>
+          <div class="sm-box sun play ${a.sun ? 'act' : ''}">${SUN}<div class="bigword">ا۬<span class="lam">ل</span>شَّمْسُ</div><small>شمسية: اللام لا تُنطق</small></div>
+          <div class="sm-box moon play ${!a.sun ? 'act' : ''}" style="--c:${RULES.qm.color}">${MOON}<div class="bigword">ا۬<span class="lam">لْ</span>قَمَرُ</div><small>قمرية: اللام واضحة</small></div>
         </div></div>`;
       case 'stretch':
         stage = `<div class="stretch-word">${a.words.map((w, i) => (i && a.split ? '<span class="split"></span>' : '') + `<span>${w}</span>`).join('')}</div>`;
@@ -205,7 +207,7 @@
         return wrap(stage, a.split ? 'كلمتان: المدّ في الأولى والهمزة في الثانية' : '', extra);
       case 'morph':
         stage = `<div class="stage" style="flex-direction:column;gap:0"><div class="morph"><span class="h">أ</span><span class="a">ا</span></div><div class="scale"><span class="s1">همزة</span><span class="s2">ألف</span><i></i></div></div>`;
-        return wrap(stage, 'أَرَءَيْتَ ← الهمزة الثانية بين بين', '');
+        return wrap(stage, '<span class="qz">أَرَا۬يْتَ</span> ← الهمزة الثانية بين بين', '');
       case 'silah':
         stage = `<div class="stage"><div class="silah-word"><span data-silah>عَلَيْهِمْ</span> طَيْرًا</div></div>`;
         return wrap(stage, '', `<div class="controls"><button class="btn small primary" data-wajh="iskan">الإسكان</button><button class="btn small" data-wajh="silah">الصلة</button></div>`);
@@ -283,13 +285,13 @@
       ${visualHTML(id)}
       <div class="body">
         <p class="short">${r.short}</p>
-        <div>${r.when}</div>
+        <div>${qz(r.when)}</div>
         <div class="letters">${r.letters.map((l, i) => `<span class="${l.length > 3 ? 'txt' : ''}" style="animation-delay:${i * 40}ms">${l}</span>`).join('')}</div>
         ${r.mnemonic ? `<div class="mnemonic">${r.mnemonic}</div>` : ''}
-        <ul>${r.how.map(h => `<li>${h}</li>`).join('')}</ul>
-        ${r.qalun ? `<ul class="qalun-notes"><li>${r.qalun}</li></ul>` : ''}
+        <ul>${r.how.map(h => `<li>${qz(h)}</li>`).join('')}</ul>
+        ${r.qalun ? `<ul class="qalun-notes"><li>${qz(r.qalun)}</li></ul>` : ''}
         ${ex.length ? `<div class="examples">${ex.map(e => `<button data-goto="${e.k}" data-rule="${id}">${e.word}</button>`).join('')}</div>` : ''}
-        ${r.later && !opts.noLater ? `<div class="later"><b>لاحقًا:</b> ${r.later}</div>` : ''}
+        ${r.later && !opts.noLater ? `<div class="later"><b>لاحقًا:</b> ${qz(r.later)}</div>` : ''}
       </div>
     </article>`;
   }
@@ -657,7 +659,7 @@
         <div class="card hero-main">
           <svg class="pattern" viewBox="0 0 64 64"><path d="M32 3l7.7 11.5 13.6-2.6-2.6 13.6L62 33l-11.3 7.6 2.6 13.6-13.6-2.6L32 63l-7.7-11.4-13.6 2.6 2.6-13.6L2 33l11.3-7.5-2.6-13.6 13.6 2.6z"/></svg>
           <h1>رحلة الترتيل</h1>
-          <div class="hero-ayah q">وَرَتِّلِ ٱلْقُرْءَانَ تَرْتِيلًا</div>
+          <div class="hero-ayah q">وَرَتِّلِ اِ۬لْقُرْءَانَ تَرْتِيلًا</div>
           <p>نقرأ من سورة الناس صعودًا نحو البقرة، برواية قالون عن نافع. في كل سورة نركّز على حكمٍ أو حكمين فقط، نصحّح ثم ننتقل — والألوان في المصحف تزداد كلما تعلّمنا حكمًا جديدًا.</p>
           <a class="btn primary" href="#/surah/${next.n}">${playIco}تابع: سورة ${next.name}</a>
         </div>
@@ -766,8 +768,8 @@
           <div class="card lesson-head">
             <h2>${focus.length ? 'أحكام هذا اللقاء' : 'لقاء مراجعة'}</h2>
             ${focus.length ? `<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">${focus.map(r => `<button class="chip" data-jump="${r}" style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('')}</div>` : '<p class="muted review-note">لا حكم جديد في هذه السورة: نطبّق ما تعلّمناه، وتظهر أحكامه ملوّنة.</p>'}
-            ${s.tip ? `<p class="tip"><b>توجيه:</b> ${s.tip}</p>` : ''}
-            ${s.qalun.length ? `<ul class="qalun-notes">${s.qalun.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+            ${s.tip ? `<p class="tip"><b>توجيه:</b> ${qz(s.tip)}</p>` : ''}
+            ${s.qalun.length ? `<ul class="qalun-notes">${s.qalun.map(x => `<li>${qz(x)}</li>`).join('')}</ul>` : ''}
             ${review.length ? `<div style="margin-top:12px;font-size:13px" class="muted">للمراجعة مما سبق:</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${review.filter(r => counts[r]).map(r => `<button class="chip" data-spot="${r}" data-review style="--c:${RULES[r].color}">${RULES[r].name}</button>`).join('') || '<span class="muted" style="font-size:13px">لا مواضع في هذه السورة</span>'}</div>` : ''}
             <div class="status-row">
               <span class="muted" style="font-size:13px">الحالة:</span>
@@ -1101,7 +1103,7 @@
 
   /* ───────────── صفحة الأحكام ───────────── */
   // بحث يتجاهل التشكيل وصور الألف والتاء المربوطة
-  const norm = t => String(t || '').replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+  const norm = t => String(t || '').replace(/[\u064B-\u0655\u0670\u0640\u06D6-\u06ED\u08F0-\u08F2]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
   const ruleLevel = id => { const t = firstTaught(id); return !t ? 'later' : sState(t.n).status === 'done' ? 'done' : sState(t.n).status === 'learning' ? 'learning' : 'new'; };
   let ruleQuery = '';
   function renderRules() {
@@ -1249,7 +1251,7 @@
           <li>بقية جزء عمّ (${AR(gen)} سورة، من الهمزة إلى النبأ) مأخوذة آليًّا من ملف المجمع نفسه، بعد التحقق من بصمته. لم نغيّر فيها إلا طريقة ترميز الحروف لتناسب خطّنا، أما الحروف والحركات فكما هي.</li>
           <li>ترقيم الآيات على <b>العدّ المدني الأخير</b> كما في مصحف قالون، فسورة قريش خمس آيات، والماعون ست آيات.</li>
         </ul>
-        <p class="src-note">شكل الكتابة هنا (همزة الوصل وعلامات المد) هو المألوف في مصاحف المشرق، والقراءة برواية قالون. فقد ترى علامة مدّ في موضع يجوز لك فيه القصر، والتلوين ونصائح كل درس توضّح ذلك.</p>`)}
+        <p class="src-note">شكل الكتابة هنا هو ضبط مصحف قالون (الطبعة التونسية)، وقد قابلنا به جزء عمّ كله كلمةً كلمة. فالنقطة على ألف الوصل تدلّك على حركة البدء بها (فوقها فتحة، وتحتها كسرة)، والجرّة الصغيرة بجانبها هي حركة آخر الكلمة التي قبلها. والنقطة الكبيرة مكان الهمزة علامة التسهيل. ولا توضع علامة المد على المنفصل لأن القصر جائز فيه. وعلامات الوقف لم نضعها هنا، فخذها من مصحفك.</p>`)}
       ${sec('rules', 'أحكام التجويد', `
         <p>شرح الأحكام مأخوذ من المتون التي يتعلّم منها طلاب التجويد منذ قرون:</p>
         <ul>
@@ -1263,14 +1265,14 @@
           <li><b>الشاطبية</b> (حرز الأماني ووجه التهاني) للإمام الشاطبي، وهي المتن الذي يتلقّى منه أكثر القرّاء اليوم رواية قالون (${L('https://github.com/OpenITI/0600AH/tree/master/data/0590IbnFirruhShatibi', 'النص في مشروع OpenITI')}).</li>
           <li><b>النشر في القراءات العشر</b> للإمام ابن الجزري، في مقادير المدود.</li>
         </ul>
-        <p>ومواضع الخلاف بين قالون وحفص في كل سورة استخرجناها بمقارنة نصَّي المجمع للروايتين كلمةً كلمة، ثم كتبنا لكل موضع ملاحظة. ومن أمثلتها: لقالون في <b>ميم الجمع</b> وجهان (الإسكان والصلة)، وفي <b>المنفصل</b> القصر والتوسط، و<b>التسهيل</b> في مثل «أَرَءَيْتَ»، و<b>البسملة</b> بين كل سورتين.</p>`)}
+        <p>ومواضع الخلاف بين قالون وحفص في كل سورة استخرجناها بمقارنة نصَّي المجمع للروايتين كلمةً كلمة، ثم كتبنا لكل موضع ملاحظة. ومن أمثلتها: لقالون في <b>ميم الجمع</b> وجهان (الإسكان والصلة)، وفي <b>المنفصل</b> القصر والتوسط، و<b>التسهيل</b> في مثل «<span class="qz">أَرَا۬يْتَ</span>»، و<b>البسملة</b> بين كل سورتين.</p>`)}
       ${sec('audio', 'التلاوة', `
         <p>ثلاث تلاوات مرتّلة برواية قالون عن نافع من ${L('https://mp3quran.net', 'المكتبة الصوتية للقرآن الكريم (mp3quran.net)')}:</p>
         <ul>${RECS.map(r => `<li>الشيخ ${esc(r.name)}</li>`).join('')}</ul>
         <p>تُشغَّل التلاوة من موقع المكتبة مباشرة، لذلك تحتاج اتصالًا بالإنترنت. وأوقات بداية كل آية ونهايتها هي التي تنشرها المكتبة مع كل تلاوة، وراجعنا أن عددها يطابق عدد الآيات في كل سورة. أما «تحديد توقيت الكلمات» فتمرين تصنعه بيدك ويبقى عندك، وليس توقيتًا رسميًّا.</p>
         <p class="src-note">لكل قارئ أوجه اختارها في المدود وميم الجمع، فإن سمعت وجهًا غير الذي اخترته في الإعدادات فكلاهما صحيح.</p>`)}
       ${sec('font', 'الخط', `
-        <p>نص المصحف بخط «أميري قرآن»، والعناوين بخط «أميري»، وكلاهما من تصميم خالد حسني (${L('https://github.com/aliftype/amiri', 'مشروع أميري')}). وبقية الصفحة بخط «القاهرة» لمحمد جابر. كلها خطوط حرّة برخصة الخطوط المفتوحة (SIL OFL 1.1)، وتحقّقنا أن خط المصحف يحوي كل علامة في نصوص السور.</p>`)}
+        <p>نص المصحف بخط «أميري قرآن»، والعناوين بخط «أميري»، وكلاهما من تصميم خالد حسني (${L('https://github.com/aliftype/amiri', 'مشروع أميري')}). وبقية الصفحة بخط «القاهرة» لمحمد جابر. كلها خطوط حرّة برخصة الخطوط المفتوحة (SIL OFL 1.1)، وأضفنا إلى خط المصحف علامات ضبط قالون (نقطة همزة الوصل ونقطة التسهيل)، وتحقّقنا أنه يحوي كل علامة في نصوص السور.</p>`)}
       ${sec('data', 'ما يُحفظ، وأين؟', `
         <h3>على جهازك</h3>
         <ul>

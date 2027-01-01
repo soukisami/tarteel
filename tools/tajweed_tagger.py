@@ -15,7 +15,7 @@ HAMZA = set('ءأإؤئآ')
 THROAT = HAMZA | set('هعحغخ')
 QALQALA = set('قطبجد')
 IDGHAM_G, IDGHAM_N = set('ينمو'), set('لر')
-MARKS = re.compile('[\u064b-\u065f\u0670\u06d6-\u06ed\u0653\u0654\u0655]')
+MARKS = re.compile('[\u08f0-\u08f2\u064b-\u065f\u0670\u06d6-\u06ed\u0653\u0654\u0655]')
 
 
 class Unit:
