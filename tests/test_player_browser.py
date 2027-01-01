@@ -33,7 +33,7 @@ try:
     # 1) click ayah 2 marker -> plays only ayah 2, highlighted
     ev("document.querySelector('.amark[data-a=\"1\"]').click()"); time.sleep(1.2); s=st()
     check('ayah 2 plays from its start', not s['p'] and tm[1][0]/1000-.1 <= s['t'] <= tm[1][0]/1000+1.5 and s['hl']==[1], s)
-    check('local file used (offline)', s['src']=='audio/tarabulsi/114.mp3', s['src'])
+    check('default reciter = Rajab, file shipped with the site', s['src']=='recitations/rajab/114.mp3', s['src'])
     time.sleep((tm[1][1]-tm[1][0])/1000); s=st()
     check('stops at end of ayah 2', s['p'] and s['t'] <= tm[2][0]/1000 and s['hl']==[], s)
 
@@ -75,7 +75,7 @@ try:
     ev("document.querySelector('[data-pl=stop]').click(); document.querySelector('[data-speed=\"1\"]').click()")
 
     # 6) fallback to internet when local file is missing
-    ev("RECITERS[2].local='audio/__missing__/'; const sel=document.querySelector('[data-pl=reciter]'); sel.value='hudhaifi'; sel.dispatchEvent(new Event('change')); document.querySelector('.amark[data-a=\"0\"]').click()")
+    ev("RECITERS.find(r=>r.id==='hudhaifi').local='audio/__missing__/'; const sel=document.querySelector('[data-pl=reciter]'); sel.value='hudhaifi'; sel.dispatchEvent(new Event('change')); document.querySelector('.amark[data-a=\"0\"]').click()")
     for _ in range(30):  # التحميل من الإنترنت قد يستغرق عدة ثوانٍ
         time.sleep(.5); s=st()
         if not s['p']: break

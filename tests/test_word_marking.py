@@ -23,7 +23,7 @@ try:
         for t in ('keyDown', 'keyUp'): cmd('Input.dispatchKeyEvent', type=t, code=code, key=k, windowsVirtualKeyCode={'Space': 32, 'Backspace': 8, 'Enter': 13}[code])
     def check(name, cond, info=''):
         global ok; ok &= bool(cond); print(('PASS ' if cond else 'FAIL ') + name, '|', info)
-    words = lambda: ev("JSON.parse(localStorage.getItem('tarteel.v1')||'{}').words?.tarabulsi?.['112'] || {}")
+    words = lambda: ev("JSON.parse(localStorage.getItem('tarteel.v1')||'{}').words?.[RECITERS[0].id]?.['112'] || {}")
     status = lambda: ev("document.querySelector('#markStatus').textContent")
     cmd('Page.enable'); cmd('Runtime.enable')
     cmd('Page.addScriptToEvaluateOnNewDocument', source="window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));")

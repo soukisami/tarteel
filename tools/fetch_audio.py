@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """يجلب توقيتات الآيات من mp3quran.net ويكتبها في js/data-audio.js
 ويمكنه تنزيل ملفات mp3 إلى audio/<القارئ>/ لتعمل المنصة بلا إنترنت.
+ويضيف في أول القائمة قرّاء يوتيوب من tools/recitations.json (يصنعه tools/align_recitation.py)،
+وملفاتهم في assets/recitations/ داخل المستودع. أول قارئ في القائمة هو القارئ الافتراضي.
 
 الاستعمال:
     python3 tools/fetch_audio.py               # التوقيتات فقط
@@ -56,9 +58,24 @@ def main():
                     'source': 'mp3quran.net', 'base': rc['base'], 'local': f'audio/{rc["id"]}/', 'timing': timing})
         print('تم:', rc['name'])
 
+    # قرّاء يوتيوب: توقيتاتهم مستخرجة بالمحاذاة الآلية وملفاتهم مرفوعة مع الموقع
+    yt = os.path.join(ROOT, 'tools', 'recitations.json')
+    if os.path.exists(yt):
+        extra = []
+        for rc in json.load(open(yt, encoding='utf-8')):
+            missing = [n for n in surahs if str(n) not in rc['timing']]
+            if missing:
+                print(f'تحذير: {rc["name"]} بلا توقيت للسور {missing}', file=sys.stderr)
+            path = f'assets/recitations/{rc["id"]}/'
+            extra.append({'id': rc['id'], 'name': rc['name'], 'rewaya': 'قالون عن نافع', 'source': rc['source'],
+                          'aligned': True, 'playlist': rc['playlist'], 'base': path, 'local': path,
+                          'timing': {n: rc['timing'][str(n)] for n in surahs if str(n) in rc['timing']}})
+        out = extra + out
+
     js = ('/* مُولَّد بواسطة tools/fetch_audio.py — لا تعدّله يدويًا.\n'
           ' * timing[رقم السورة] = [[بداية الآية, نهايتها], ...] بالمللي ثانية داخل ملف السورة.\n'
-          ' * ما قبل بداية الآية الأولى = الاستعاذة/البسملة. */\n'
+          ' * ما قبل بداية الآية الأولى = الاستعاذة/البسملة.\n'
+          ' * aligned: توقيت مستخرج بالمحاذاة الآلية (tools/align_recitation.py) لا منشور من المصدر. */\n'
           'window.RECITERS = ' + json.dumps(out, ensure_ascii=False, indent=1) + ';\n')
     open(os.path.join(ROOT, 'js', 'data-audio.js'), 'w', encoding='utf-8').write(js)
     print('كُتب js/data-audio.js')
